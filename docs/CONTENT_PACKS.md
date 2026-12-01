@@ -37,7 +37,7 @@ Each subfolder is one pack. If the folder does not exist, create it. Restart the
   "id": "com.example.my-hardware",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 10,
+  "api_minor": 11,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["content"],
   "content": ["hardware"],
@@ -79,9 +79,9 @@ Packs that affect play mark the run. See [Script mods](SCRIPTS.md) for what that
 
 The game accepts an `api_minor` between two limits. The low limit is the latest minor that declared a break on data your pack uses: a scenario field its scenario files set, a removed scenario enum variant its scenario files name, or any break on the hardware, customer and service files or the manifest. The high limit is the minor this build serves. A pack outside that range is incompatible and the game says so by name. A pack built against an older minor still loads while no break on its data has landed since.
 
-A hardware row that sets a field added at minor <!-- mod:minor -->10<!-- /mod:minor -->, such as `name`, `rack_units` or `ports`, needs an `api_minor` of at least <!-- mod:minor -->10<!-- /mod:minor -->. The game does not check this when it loads your pack, but a game that serves an older minor refuses the field as unknown. `uptime-mod validate` reports it as `api_minor_too_low`, see [Hardware errors](#hardware-errors).
+A hardware row that sets a field added at minor <!-- mod:history -->10<!-- /mod:history -->, such as `name`, `rack_units` or `ports`, needs an `api_minor` of at least <!-- mod:history -->10<!-- /mod:history -->. The game does not check this when it loads your pack, but a game that serves an older minor refuses the field as unknown. `uptime-mod validate` reports it as `api_minor_too_low`, see [Hardware errors](#hardware-errors).
 
-The current minor is `<!-- mod:minor -->10<!-- /mod:minor -->`; minors <!-- mod:shipped -->0 to 10<!-- /mod:shipped --> have shipped. A scenario pack built against an older minor is refused by name when a later minor removed or renamed a scenario field or enum variant its files use. [Reference](REFERENCE.md#how-versions-work) lists each minor's breaks. While `v1alpha1` is a preview, a minor may contain a break. The ledgers in [Reference](REFERENCE.md) record every change.
+The current minor is `<!-- mod:minor -->11<!-- /mod:minor -->`; minors <!-- mod:shipped -->0 to 11<!-- /mod:shipped --> have shipped. A scenario pack built against an older minor is refused by name when a later minor removed or renamed a scenario field or enum variant its files use. [Reference](REFERENCE.md#how-versions-work) lists each minor's breaks. While `v1alpha1` is a preview, a minor may contain a break. The ledgers in [Reference](REFERENCE.md) record every change.
 
 ## Hardware packs
 
@@ -137,7 +137,7 @@ The management or BMC port is not a data port. It stays separate from the number
 | `model` | Required. The base switch SKU the row starts from. |
 | `overrides` | Optional. `base:<name>` to replace a built-in SKU. |
 | `capex`, `hourly_cost` | Optional money, see below. |
-| `power_w`, `fabric_capacity_gbps`, `pps_ceiling`, `mtbf_hours` | Optional numbers. |
+| `power_w`, `fabric_capacity_gbps`, `pps_ceiling`, `mtbf_hours` | Optional numbers. `fabric_capacity_gbps` is at least 1 on a row over a fixed-config switch, because a fabric of 0 forwards nothing; the row fails with `min`. A row over a modular chassis may use 0, since its fabric comes from the cards seated in it. The schema file lists 0 as the floor, because the floor depends on the base model. |
 | `name`, `description` | Optional. See [Names and descriptions](#names-and-descriptions). An absent name shows the SKU name, `<pack id>:<id>`. |
 | `art` | Optional, new rows only. Another new switch of this pack whose model draws this one. See [Sharing a model](#sharing-a-model-with-art). |
 | `rack_units` | Optional, new rows only. 1 to 10. Absent is the base's. |
@@ -176,7 +176,7 @@ A host's declared ports replace the base's numbered ports, and the NIC count and
 
 `name` and `description` set the text the game shows for the item: the shop card, the host console, the switch panel and the tooltip. A value is one of:
 
-- Plain text. A `name` is at most 48 bytes and a `description` at most 200. A value over its cap fails with `max`, a value with a control or invisible formatting character fails with `wrong_type`, and an empty value fails with `min`.
+- Plain text. A `name` is at most 48 bytes and a `description` at most 200. A value over its cap fails with `max`, a value with a control or invisible formatting character fails with `wrong_type`, and a blank value (empty, or only spaces and zero-width joiners) fails with `min`.
 - `@` and one of your own `en` locale keys, such as `@mod-com-example-my--hardware-agg24_desc`. The text then shows in the player's language like any other locale text. The key must be one of the pack's own: its prefix plus a name, see [The key prefix](#the-key-prefix), defined in one of your `locale/en/` files. A key that is not your pack's fails with `locale_key_not_namespaced`, and one with no `en` text with `locale_key_missing_en`. A key of another pack, a dependency's included, is not accepted. A pack that uses a key declares `"locale"` in `content`.
 - `@@` and plain text, for plain text that starts with `@`.
 
@@ -214,7 +214,7 @@ This pack adds a 3U host, a cheaper variant of it that shares its model, and a 1
   "id": "com.example.my-hardware",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 10,
+  "api_minor": 11,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["content"],
   "content": ["hardware", "art", "locale"],
@@ -333,8 +333,8 @@ These rules apply to hardware rows, on top of the number bounds above:
 | `port_faces_inward` | A port's +Y axis does not point out of the panel it sits on. Rotate the node in your source and export again, see [Port orientation](MODELS.md#port-orientation). |
 | `gpu_without_accelerators` | A GPU host whose `accel_count` is 0. Set `accel_count` above zero. |
 | `gpu_host_undersized` | A GPU host whose vCPU or memory is below what its GPU slices draw. Raise `vcpu` or `mem_mb`. |
-| `api_minor_too_low` | A row sets a hardware field that minor <!-- mod:minor -->10<!-- /mod:minor --> added (`name`, `description`, `art`, `rack_units`, `depth_mm`, `psu_count`, `ports`, `port_groups`, `module_slots`, `arch`, `category`, `accelerator`, `class`, `mlag` or `role`) and the manifest declares a lower minor. Raise `api_minor` to at least that minor. An older game refuses these fields as `unknown_field`. |
-| `max`, `wrong_type`, `min` | On a `name` or `description` that is an `@` key: the key's `en` text is over 48 or 200 bytes, runs over more than one line or holds a control character, or is empty. Shorten the text. |
+| `api_minor_too_low` | A row sets a hardware field that minor <!-- mod:history -->10<!-- /mod:history --> added (`name`, `description`, `art`, `rack_units`, `depth_mm`, `psu_count`, `ports`, `port_groups`, `module_slots`, `arch`, `category`, `accelerator`, `class`, `mlag` or `role`) and the manifest declares a lower minor. Raise `api_minor` to at least that minor. An older game refuses these fields as `unknown_field`. |
+| `max`, `wrong_type`, `min` | On a `name` or `description` that is an `@` key: the key's `en` text is over 48 or 200 bytes, runs over more than one line or holds a control character, or is blank. Shorten the text. |
 
 ### Ids and overrides
 

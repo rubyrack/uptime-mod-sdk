@@ -8,7 +8,7 @@ use serde::Deserialize;
 /// The mod API generation this module was generated from.
 pub const API_GENERATION: &str = "v1alpha1";
 /// The snapshot schema minor this module was generated from.
-pub const API_MINOR: u32 = 10;
+pub const API_MINOR: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ActiveAttackView {
@@ -519,6 +519,7 @@ pub struct CapacityView {
     pub free_vcpu_milli: u64,
     #[serde(default)]
     pub free_vgpu_slices: u32,
+    pub hours_per_month: f64,
     #[serde(default)]
     pub largest_free_gpu_mem_mb: u32,
     #[serde(default)]
@@ -581,6 +582,8 @@ pub struct ComponentView {
     pub repair_ends_at_ns: u64,
     pub repair_started_at_ns: u64,
     pub replacement_dollars: f64,
+    #[serde(default)]
+    pub replacement_lead_secs: u64,
     pub status: String,
     #[serde(default)]
     pub swap_count: u32,
@@ -655,6 +658,8 @@ pub struct CostRatesView {
     pub host_hourly_dollars: f64,
     pub peering_monthly_dollars: f64,
     pub power_bill_dollars: f64,
+    #[serde(default)]
+    pub scrub_monthly_dollars: f64,
     pub service_debt_dollars: f64,
     pub staff_salary_dollars: f64,
     pub switch_hourly_dollars: f64,
@@ -711,6 +716,8 @@ pub struct CustomerDetailView {
     pub margin_cost_dollars: f64,
     #[serde(default)]
     pub margin_revenue_dollars: f64,
+    #[serde(default)]
+    pub over_latency_budget: bool,
     #[serde(default)]
     pub required_arch: String,
     #[serde(default)]
@@ -1188,6 +1195,8 @@ pub struct GrowthRequestView {
     pub additional_ssd_iops: u32,
     pub additional_units: u32,
     #[serde(default)]
+    pub additional_units_measure: String,
+    #[serde(default)]
     pub additional_vcpu_milli: u32,
     pub at_ns: u64,
     #[serde(default)]
@@ -1202,6 +1211,8 @@ pub struct GrowthRequestView {
     pub fit_oversubscribed: bool,
     #[serde(default)]
     pub fit_recommendation: String,
+    #[serde(default)]
+    pub fit_recommendation_args: Vec<MsgArgView>,
     #[serde(default)]
     pub fit_vcpu_after_pct: f64,
     pub id: u64,
@@ -1702,25 +1713,7 @@ pub struct MsgArgView {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct NetworkSegmentView {
     pub carrier_host_ids: Vec<u32>,
-    #[serde(default)]
-    pub dedicated_free_disk_gb: u32,
-    #[serde(default)]
-    pub dedicated_free_mem_mb: u32,
-    #[serde(default)]
-    pub dedicated_free_vcpu_milli: u32,
-    #[serde(default)]
-    pub dedicated_free_vgpu_slices: u32,
-    #[serde(default)]
-    pub dedicated_host_count: u32,
     pub dedicated_host_ids: Vec<u32>,
-    #[serde(default)]
-    pub dedicated_total_disk_gb: u32,
-    #[serde(default)]
-    pub dedicated_total_mem_mb: u32,
-    #[serde(default)]
-    pub dedicated_total_vcpu_milli: u32,
-    #[serde(default)]
-    pub dedicated_total_vgpu_slices: u32,
     pub explicit_customer_ids: Vec<u32>,
     pub id: u32,
     pub member_count: u32,
@@ -1792,6 +1785,8 @@ pub struct PlacementFailureView {
     pub candidates: u32,
     pub code: String,
     pub considered: u32,
+    pub msg_args: Vec<MsgArgView>,
+    pub msg_key: String,
     pub needed: i64,
     pub shortfall: i64,
     pub subject: String,
@@ -1880,6 +1875,8 @@ pub struct PortView {
     pub port_id: u64,
     #[serde(default)]
     pub state: String,
+    #[serde(default)]
+    pub wan_side: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1889,6 +1886,8 @@ pub struct ProspectSegmentFitView {
     pub fit_over_capacity: bool,
     pub fit_oversubscribed: bool,
     pub fit_recommendation: String,
+    #[serde(default)]
+    pub fit_recommendation_args: Vec<MsgArgView>,
     pub fit_vcpu_after_pct: f64,
     #[serde(default)]
     pub landing_free_mem_mb: u64,
@@ -1956,6 +1955,8 @@ pub struct ProspectView {
     pub fit_oversubscribed: bool,
     #[serde(default)]
     pub fit_recommendation: String,
+    #[serde(default)]
+    pub fit_recommendation_args: Vec<MsgArgView>,
     #[serde(default)]
     pub fit_ssd_after_pct: f64,
     #[serde(default)]
@@ -2123,6 +2124,8 @@ pub struct RegionView {
 pub struct RelocationGateView {
     pub current: String,
     pub label: String,
+    #[serde(default)]
+    pub label_args: Vec<MsgArgView>,
     pub met: bool,
     pub target: String,
 }
@@ -2159,6 +2162,8 @@ pub struct RelocationWindowView {
     pub hours: u32,
     pub key: String,
     pub label: String,
+    #[serde(default)]
+    pub leaver_ids: Vec<u32>,
     #[serde(default)]
     pub new_capital_dollars: f64,
 }
@@ -2388,9 +2393,9 @@ pub struct ServiceDemandView {
     pub provisioned_count: u32,
     pub reason: String,
     #[serde(default)]
-    pub reason_args: Vec<MsgArgView>,
+    pub reason_msg_args: Vec<MsgArgView>,
     #[serde(default)]
-    pub reason_key: String,
+    pub reason_msg_key: String,
     #[serde(default)]
     pub reason_tag: String,
     pub region_id: u32,

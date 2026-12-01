@@ -16,7 +16,7 @@ A script mod sets `kind` to `["script"]` and adds a `script` block. A mod may be
   "id": "com.example.my-mod",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 10,
+  "api_minor": 11,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["script"],
   "script": { "runtime": "lua", "entry": "logic/main.lua" },
@@ -32,9 +32,9 @@ A script mod sets `kind` to `["script"]` and adds a `script` block. A mod may be
 - `events` lists the event categories the mod is told about. An unlisted category is never encoded for the mod.
 - `reads` lists the snapshot sections the mod sees. See the next section.
 - `state_schema` is a number that versions the mod's saved state. The game migrates a saved state of another schema before the mod sees it. A mod that changes its state shape sets a new number and handles the old one in `migrate`.
-- A script mod with no `commands` does not affect gameplay. `affects_gameplay` must then be `false`, unless the same mod also carries hardware, scenarios or customers.
+- A script mod with no `commands` does not affect gameplay. `affects_gameplay` must then be `false`, unless the same mod also carries `hardware`, `scenarios`, `customers`, `services` or `events` content.
 
-Set `api_minor` to the minor of the SDK you built against. The Rust SDK exports it as `uptime_mod::snapshot::API_MINOR`, currently `<!-- mod:minor -->10<!-- /mod:minor -->`. The Lua types come from the same ledgers. A mod built against an older minor keeps loading unless a later minor broke a section its `reads` names or a command it can send. A command break applies to every script mod, so the game refuses every script mod built against a minor before it. [Reference](REFERENCE.md) lists the breaks.
+Set `api_minor` to the minor of the SDK you built against. The Rust SDK exports it as `uptime_mod::snapshot::API_MINOR`, currently `<!-- mod:minor -->11<!-- /mod:minor -->`. The Lua types come from the same ledgers. A mod built against an older minor keeps loading unless a later minor broke a section its `reads` names or a command it can send. A command break applies to every script mod, so the game refuses every script mod built against a minor before it. [Reference](REFERENCE.md) lists the breaks.
 
 ## The quantum
 
@@ -59,7 +59,7 @@ The envelope always carries three fields: `mod_api` (the generation and the mino
 
 The sections a mod may name are these. A name outside the list makes the pack invalid, with the rule `manifest` at `/reads/<index>`.
 
-`status`, `topbar`, `cage_offer`, `regions`, `az_trunks`, `azs`, `racks`, `hosts`, `switches`, `appliances`, `cables`, `edds`, `gateways`, `patch_panels`, `active_attack`, `flood_protection`, `cable_trays`, `lags`, `switch_pairs`, `host_pools`, `segments`, `subnets`, `reservations`, `device_transit`, `deliveries`, `sale_history`, `active_incidents`, `active_macro_events`, `spares`, `pending_growth_requests`, `pending_customer_requests`, `service_gates`, `service_planes`, `function_pool`, `difficulty`, `min_difficulty`, `hostility`, `relocation`, `migration`, `degraded_control_planes`, `stranded_vms`, `customers`, `prospects`, `customers_summary`, `staff`, `hire_pool`, `staff_auto_evacuate`, `cost_breakdown`, `cost_rates`, `financing_breakdown`, `revenue_breakdown`, `capacity`, `service_settings`, `business_policy`, `port_flows`, `workloads` and `parts`.
+`status`, `topbar`, `cage_offer`, `regions`, `az_trunks`, `azs`, `racks`, `hosts`, `switches`, `appliances`, `cables`, `edds`, `gateways`, `patch_panels`, `active_attack`, `flood_protection`, `cable_trays`, `lags`, `switch_pairs`, `host_pools`, `segments`, `subnets`, `reservations`, `device_transit`, `deliveries`, `sale_history`, `active_incidents`, `active_macro_events`, `spares`, `pending_growth_requests`, `pending_customer_requests`, `service_gates`, `service_planes`, `function_pool`, `difficulty`, `min_difficulty`, `hostility`, `relocation`, `migration`, `degraded_control_planes`, `stranded_vms`, `customers`, `prospects`, `customers_summary`, `staff`, `hire_pool`, `staff_auto_evacuate`, `cost_breakdown`, `cost_rates`, `financing_breakdown`, `revenue_breakdown`, `capacity`, `service_settings`, `business_policy`, `port_flows`, `workloads`, `parts` and `device_naming`.
 
 Each section has the shape of the matching view in `snapshot.v1alpha1.fields`. A section that is not on the list, such as the cart, haulers, loose items or teaching UI, is never given to a mod.
 
@@ -86,6 +86,7 @@ An entry of the list is one of these:
 - A lifecycle marker, `save_loaded` or `run_started`.
 - A receipt for a command that landed. See below.
 - An engine event with the time it happened (`at_ns`), its category and the event itself.
+- A panel input, when a player uses a control of one of your panels. It reaches the mod that owns the panel whatever its `events` list says. See [Panels](PANELS.md#player-input).
 
 The engine event categories are `incidents`, `customers`, `finance` and `builds`. Which category carries which event is in `events.v1alpha1.fields`.
 
@@ -118,7 +119,7 @@ A command takes effect at the landing, but a snapshot shows it only once a snaps
 
 ## State and migration
 
-A step may save state. The host keeps the last state a step returned, and the save file keeps it too. State is bytes in the Rust SDK and a Lua table in the Lua guest. A state may be at most 1 MiB. The game refuses a larger one with a warning and keeps the previous state.
+A step may save state. The host keeps the last state a step returned, and the save file keeps it too. State is bytes in the Rust SDK and a Lua table in the Lua guest. A state may be at most 1 MiB. Past that, the Rust SDK drops the new state, logs an error and keeps the previous one, and the step still lands. In Lua, `ctx:save_state` raises a Lua error, so an uncaught one fails the step and its commands are dropped.
 
 Saved state is the only thing that survives a load or a fault. After an out-of-fuel or trap strike, a reload or a load, the game builds the mod again and runs `init` with the config and the last saved state. A local, a global or a field that you did not save is gone. A mod whose behaviour depends only on its config, its saved state and what each step hands it plays the same after a load as it would have without one.
 
@@ -195,10 +196,10 @@ After an over-cap output strike the instance stays. The game discards that step'
 The counters:
 
 - Three strikes disable the mod. Three clean steps in a row clear the strikes.
-- A mod gets three rebuilds per session. A strike that needs a fourth disables the mod.
+- A mod gets three rebuilds over the life of a save. The save keeps the count and it never decays, so a strike that needs a fourth disables the mod. Loading the save with a newer version of the mod clears the count with the strikes and the off flag.
 - If `init` fails when the world loads, or when the instance is rebuilt, the mod is disabled.
 
-A disabled mod runs nothing for the rest of that world's session. It stays loaded and off. The game logs why, with a line for each strike. It does not stop the world.
+A disabled mod runs nothing for the rest of that world's session, and the save keeps it off when the cause can replay: strikes, rebuilds, a failed `init` or the memory limit. A fault caused by the wall clock or by host code is not kept. See [State and migration](#state-and-migration) for when a newer version clears the flag. It stays loaded and off. The game logs why, with a line for each strike. It does not stop the world.
 
 A world refuses to start when the script host cannot load a component, or when a Lua script does not compile.
 
@@ -240,7 +241,7 @@ The game looks at your pack folder every half second and sorts each change:
 
 A reload builds a fresh instance and runs `init` with the mod's config and its last saved state, as a rebuild does. It is not a strike and uses no rebuild. The two steps the old code had in flight still land; the new code's commands land from the quantum after. A reload that fails keeps the old code running and writes `reload failed` to the log.
 
-A mod the game disabled (strikes, rebuilds, a failed `init`, a fault) runs again after a reload that comes up, with its counters cleared. A mod that a save keeps off stays off.
+A mod the game disabled (strikes, rebuilds, a failed `init`, a fault) runs again after a reload that comes up, with its counters cleared. A mod that a save keeps off stays off, and so does one disabled by a panic in the host.
 
 A save made after a reload records that developer mode changed the run. Loading it later says the pack changed since the save, as any edited pack does.
 

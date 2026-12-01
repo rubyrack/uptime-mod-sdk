@@ -116,8 +116,8 @@ impl Step<'_> {
     /// tone; the game picks the colour and how long it shows.
     ///
     /// # Errors
-    /// This step already raised [`TOASTS_PER_STEP`] toasts, `text` is empty or
-    /// only whitespace, `text` is over [`TOAST_TEXT_BYTES`], or the toast would
+    /// This step already raised [`TOASTS_PER_STEP`] toasts, `text` shows nothing
+    /// (empty, or only whitespace, joiners and invisible characters), `text` is over [`TOAST_TEXT_BYTES`], or the toast would
     /// take this step's output past [`OUTPUT_BYTES`]. Nothing is raised then.
     pub fn toast(&mut self, tone: Tone, text: &str) -> Result<(), String> {
         if self.toasts.len() >= TOASTS_PER_STEP {
@@ -125,7 +125,7 @@ impl Step<'_> {
                 "this step already raised {TOASTS_PER_STEP} toasts; the cap is {TOASTS_PER_STEP}"
             ));
         }
-        if text.trim().is_empty() {
+        if shows_nothing(text) {
             return Err("a toast's text is empty".to_owned());
         }
         if text.len() > TOAST_TEXT_BYTES {
@@ -180,6 +180,24 @@ impl Step<'_> {
     pub fn queued(&self) -> usize {
         self.commands.len()
     }
+}
+
+/// Whether `text` shows nothing: only whitespace, the two joiners (ZWNJ, ZWJ),
+/// control characters and invisible format characters. The game refuses such a
+/// text after cleaning; this refuses it at the call. The format characters are
+/// Unicode's Cf category, listed here because the SDK carries no Unicode tables.
+/// `tests/fixtures/blank_chars.txt` holds the list to the game's rule.
+fn shows_nothing(text: &str) -> bool {
+    text.chars().all(|c| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '\u{200C}' | '\u{200D}')
+            || matches!(u32::from(c),
+                0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E
+                | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F
+                | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD | 0x13430..=0x1343F
+                | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
+    })
 }
 
 /// Writes a line to the mod's log. `level` is 0 (trace) to 4 (error).

@@ -21,7 +21,7 @@ The manifest names the runtime and the entry file:
   "id": "com.example.my-mod",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 10,
+  "api_minor": 11,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["script"],
   "script": { "runtime": "lua", "entry": "logic/main.lua" },
@@ -141,6 +141,7 @@ The game passes data to the guest as named msgpack. The guest turns it into Lua 
 
 - Maps become tables and lists become sequences from 1.
 - Integers become Lua integers. Floats become Lua floats.
+- An integer above the signed 64-bit range, whose largest value is 9223372036854775807, wraps to a negative one.
 - A map key that is nil or NaN is an error.
 
 Commands and saved state go back through the same encoder, with these rules:
@@ -150,15 +151,16 @@ Commands and saved state go back through the same encoder, with these rules:
 - A float with a whole value saves as an integer. `5.0` comes back as `5`.
 - A string that is not valid UTF-8 saves as binary.
 - The encoder writes map keys in sorted order, so the saved bytes do not depend on the order you built the table in.
-- Within one step, the commands and the state together may be at most 4 MiB. Past that the step fails with an error. The host's lower caps apply as well.
+- One encoded value may be at most 4 MiB. The host's lower caps apply first: a command is at most 16 KiB, the commands, panels and toasts of a step together 256 KiB, and a state 1 MiB. `ctx:issue` and `ctx:save_state` raise a Lua error for a value over its cap.
 
 ## Determinism rules
 
-A run must replay exactly: the same inputs must give the same commands. The sandbox removes the usual sources of drift. Three things stay with you.
+A run must replay exactly: the same inputs must give the same commands. The sandbox removes the usual sources of drift. Four things stay with you.
 
 - **Sort when order reaches a command.** Do not rely on `pairs()` order. The order can change when the Lua state is rebuilt, which happens after a load, after an out-of-fuel or trap strike and on a reload, because the tables are filled in a different order. If a loop decides which command goes first, loop over a sorted list of keys. `table.sort` is not stable, so give it a comparison that never ties.
 - **Use `math.random` for randomness.** The guest reseeds it from `ctx.quantum.seed` at the start of every step, so it draws the same numbers on every replay. Do not seed it yourself. During `init` and while the entry chunk loads, it draws from a fixed seed.
 - **Keep state in `save_state`.** After an out-of-fuel or trap strike, a reload or a load, the Lua state is built from scratch and `init` runs again with the last saved state. Anything kept only in a local or a global is gone.
+- **Do not keep `ctx.snapshot` past a step.** A refresh lets go of the old snapshot before it decodes the new one, so a large world has only one in memory. A local, a global or a closure that still points at the old table keeps it alive. On a large world two do not fit: the decode ends in `not enough memory`, your `step` does not run, so it never replaces the old table, and the mod keeps failing until its Lua state is rebuilt. To compare two snapshots, copy the values you need out of the first.
 
 The example autoscaler has one `pairs()` loop, which merges the config over the defaults. It issues no command, so its order cannot change the output. Every loop that issues a command or drops an order walks a list with `ipairs`.
 
@@ -180,9 +182,9 @@ The shared limits table is in [Script mods](SCRIPTS.md). The ones that matter mo
 - Loading the scripts and running `init` has 200,000,000 fuel. The `init` that rebuilds the instance after a strike gets the same amount, because it parses every script again.
 - The whole mod gets 64 MiB. Lua's own heap is a fixed region inside that. A script that grows without bound gets Lua's `not enough memory` error, which `pcall` can catch.
 - A step may issue 32 commands. The game drops the rest and sends a `rate_limited` receipt.
-- Saved state may be 1 MiB. The game refuses a larger state and keeps the old one.
+- Saved state may be 1 MiB. `ctx:save_state` raises a Lua error for a larger one, and an uncaught error fails the step, so its commands are dropped too.
 
-`ctx:toast` and `ctx:panel` raise a Lua error for a bad argument or a value over a cap, such as a third toast in one step or a toast text over 160 bytes. The error keeps nothing from that call, so a step that catches it with `pcall` still lands.
+`ctx:issue`, `ctx:save_state`, `ctx:toast` and `ctx:panel` raise a Lua error for a bad argument or a value over a cap, such as a command over 16 KiB, a state over 1 MiB, a third toast in one step or a toast text over 160 bytes. The error keeps nothing from that call, so a step that catches it with `pcall` still lands.
 
 ## Editor support
 
@@ -194,6 +196,7 @@ The shared limits table is in [Script mods](SCRIPTS.md). The ones that matter mo
 | `uptime-snapshot.d.lua` | Generated. One class per snapshot type, from `snapshot.v1alpha1.schema.json`. |
 | `uptime-commands.d.lua` | Generated. One class per command and the `uptime.Command` union, from `commands.v1alpha1.fields`. |
 | `uptime-events.d.lua` | Generated. The event envelope and one class per delivered engine event, from `events.v1alpha1.fields`. |
+| `uptime-panels.d.lua` | Generated. The panel update `ctx:panel` takes, from `commands.v1alpha1.fields`. |
 
 The generated files follow the mod API ledgers. Do not edit them.
 
@@ -210,8 +213,9 @@ The runner compares the scripts on disk with the running ones twice a second. Wh
 What a reload does:
 
 - The scripts run from a new Lua state. `init` runs again with the last state you saved. Locals and globals start over.
+- The step after a reload gets the whole snapshot again, because the new Lua state holds none.
 - If the new scripts do not load, the old ones keep running and the log shows `reload failed:` with the file and line. Fix the file and save again.
-- A reload is not a strike and does not count toward the rebuild limit. A mod the game has already disabled stays disabled until the world is loaded again.
+- A reload is not a strike and does not count toward the rebuild limit. A mod the game disabled runs again after a reload that comes up, with its counters cleared. A mod that a save keeps off stays off, and so does one disabled by a panic in the host.
 - Only the `.lua` files are watched. A change to `manifest.json`, such as `commands`, `reads` or `events`, needs a restart.
 
 Hot reload works only in a debug build of the runner, and only in a single-player world. A release build ignores `--watch-mods`. In a multiplayer world, and in a `--server` process, the runner logs one line to say it is off.

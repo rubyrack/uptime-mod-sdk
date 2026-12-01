@@ -49,7 +49,7 @@ A tone is never a colour. The game picks the look. An unknown tone is a Lua erro
 
 ## Text
 
-The text is plain text of 1 to 160 bytes, on one line. The game never reads markup, so `[b]x[/b]` shows as typed. The cleaning is the one panel labels get in data: the game drops every control character, a newline included, and the invisible formatting characters, turns the rest into NFC and refuses a text that is too long after that. A text that is empty after cleaning is refused. The text is not looked up as a locale key, so it shows in the language you wrote.
+The text is plain text of 1 to 160 bytes, on one line. The game never reads markup, so `[b]x[/b]` shows as typed. The cleaning is the one panel labels get in data: the game drops every control character, a newline included, and the invisible formatting characters, turns the rest into NFC and refuses a text that is too long after that. A text that shows nothing after cleaning is refused: empty, or only whitespace and the two joiners (ZWNJ and ZWJ). The text is not looked up as a locale key, so it shows in the language you wrote.
 
 The game shows the mod's id with the toast, so a player can tell who raised it.
 
@@ -64,12 +64,12 @@ A mod has one toast on screen at a time. A newer toast from the same mod replace
 | Toasts the world holds | The newest 16, across all mods |
 | Commands, panels and toasts in one step | 256 KiB |
 
-The Lua guest and the Rust SDK refuse a third toast, or a text that is empty or over 160 bytes, at the call. In Lua that is an error you can catch with `pcall`. A step that catches it still lands.
+The Lua guest and the Rust SDK refuse a third toast, or a text that shows nothing (empty, or only whitespace, joiners and invisible characters) or is over 160 bytes, at the call. In Lua that is an error you can catch with `pcall`. A step that catches it still lands.
 
 The game checks every toast again when the step returns, because a component in another language has no SDK to refuse for it:
 
 - A step that returns more than 2 toasts has all of its toasts refused. The game never keeps the first two. It writes one line to the host log, `toast refused: toasts_over_cap`, and the rest of the step lands.
-- A toast whose text is empty or too long after cleaning is refused on its own, with one log line, and its neighbour in the same step still lands.
+- A toast whose text shows nothing or is too long after cleaning is refused on its own, with one log line, and its neighbour in the same step still lands.
 - A refused toast is never a strike.
 - The toasts count toward the 256 KiB a step may return. A step over that is discarded whole and counts as a strike, as it does for commands and panels. See [Script mods](SCRIPTS.md#commands-and-receipts).
 

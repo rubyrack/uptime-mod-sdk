@@ -188,7 +188,7 @@ The locale pack is client-required and the script mod is not, so a player joinin
 
 The rules differ for files and data:
 
-- In a panel file, a title or label that holds a control character or an invisible formatting character (bidirectional marks, overrides and isolates, zero-width spaces, the byte order mark) makes the pack invalid. The zero-width joiner and non-joiner are allowed, since Persian and Indic text need them. The game does not fix it. What you wrote is what shows. A config schema's titles follow the same rule.
+- In a panel file, a title or label that holds a control character or an invisible formatting character (bidirectional marks, overrides and isolates, zero-width spaces, the byte order mark) makes the pack invalid. The zero-width joiner and non-joiner are allowed, since Persian and Indic text need them. The game does not fix it. What you wrote is what shows. A config schema's titles follow the same rule. Such a character fails with `wrong_type`, a text over its cap with `max` and a blank one (empty, or only spaces and joiners) with `min`.
 - In data, the game drops those same characters and normalises the rest to NFC. A text widget keeps its newlines. Every other string is one line. The text must still fit its cap after cleaning, or the update is refused.
 
 ## The HUD point

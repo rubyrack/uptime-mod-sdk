@@ -198,7 +198,7 @@
           "type": "string"
         },
         "monthly_opex_dollars": {
-          "description": "Live projected monthly opex ($/mo), running fee + chassis power +\nseated-optic draw. Mirrors the host console's read.",
+          "description": "Live monthly opex ($/mo): running fee plus the watts the bill meters\nwhile it runs (chassis without its optics, the seated optics, the\noverhead of every cord past the first). Outside a rack the bill meters\nno watts and this is the fee alone. Mirrors the host console's\nread. Includes the live macro power multiplier; the shop's catalog\nfigure does not.",
           "format": "double",
           "type": "number"
         },
@@ -371,7 +371,7 @@
       "type": "object"
     },
     "AttackZoneView": {
-      "description": "One zone's share of the live flood, for the Flood protection page's Zones\ntable. `aimed_gbps` is what the attack actually threw at this zone\n(`arrived_gbps + scrubbed_upstream_gbps`); `scrubbed_upstream_gbps` is what\na carrier-side `sim_core::scrub::ScrubPlan` removed before the line ever\nsaw it; `arrived_gbps` is what reached this zone's lines (leak + any\ncover overflow), the same figure `ThreatClassView.incoming` folds into the\nfleet total for Volumetric.",
+      "description": "One zone's share of the live flood, for the Flood protection page's Zones\ntable. `aimed_gbps` is what the attack actually threw at this zone\n(`arrived_gbps + scrubbed_upstream_gbps`); `scrubbed_upstream_gbps` is what\na carrier-side `sim_core::scrub::ScrubPlan` removed before the line ever\nsaw it; `arrived_gbps` is the attack's own arrival on this zone's lines\nafter that scrub, the ambient background excluded. All three are\nattack-only, so they do not sum to `ThreatClassView.incoming`, which\ncarries the background too.",
       "properties": {
         "aimed_gbps": {
           "format": "double",
@@ -1203,7 +1203,7 @@
       "type": "object"
     },
     "CapacityView": {
-      "description": "Capacity + burn-rate projection. Drives the dashboard's Capacity tab.\n`monthly_burn_dollars` is the *current operating rate*, not an average\nover history, it answers \"if nothing changes, what does this month\ncost?\" `months_until_cash_out` uses (burn − revenue) so a profitable\nop reports a very large runway sentinel (renderer formats it as \"∞\").",
+      "description": "Capacity + burn-rate projection. Drives the dashboard's Capacity tab.\n`monthly_burn_dollars` is the *current operating rate*, not an average\nover history, it answers \"if nothing changes, what does this month\ncost?\" `months_until_cash_out` uses (burn − revenue) so a profitable\nop reports a very large runway sentinel (renderer formats it as \"∞\").\n\nEvery compute, storage and GPU figure, totals, free, load and largest slot\nalike, is over ONE host set: the hosts new work can land on, powered,\nreachable and not in maintenance. A host being drained is in none of them.",
       "properties": {
         "az_service_room": {
           "description": "Room per availability zone per service: one row per zone per MEASURED\nservice class. A class nothing in play uses has no row, so the row count\nvaries; key rows by (`az_id`, `class_tag`), never by position. Free space\nsummed over the fleet hides a full zone; a multi-zone tenant cannot place\nthere even while the totals look fine. Engine-computed with placement's\nown rule.",
@@ -1276,29 +1276,36 @@
           "minimum": 0,
           "type": "integer"
         },
+        "hours_per_month": {
+          "description": "THE month length, hours (`tuning.hours_per_month`): the month every\n`*_month*` / `monthly_*` / `months_*` figure on the wire is denominated\nin, and the one a renderer scales an hourly figure by (a tenant's\n`revenue_last_hour_dollars`, an incident's\n`revenue_at_risk_per_hour_dollars`) or a monthly one is divided by\n(`ProspectView::estimated_monthly_revenue_dollars`; `/ 24` for the days\nin `months_until_cash_out`). A renderer carries no month length of its\nown. Read once per snapshot; it changes only when tuning does.",
+          "format": "double",
+          "type": "number"
+        },
         "largest_free_gpu_mem_mb": {
           "format": "int32",
           "minimum": 0,
           "type": "integer"
         },
         "largest_free_mem_mb": {
+          "description": "RAM of the same seatable-host slot. See [`Self::largest_free_vcpu_milli`].",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
         },
         "largest_free_ssd_gb": {
+          "description": "Disk of the same seatable-host slot. See [`Self::largest_free_vcpu_milli`].",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
         },
         "largest_free_vcpu_milli": {
-          "description": "Largest free single-host slot across serviceable hosts (after failover\nheadroom): the biggest VM that could actually be seated right now.\nThe Capacity lens shows this vs the requested spec so a\n`FleetCapacityExhausted` shortfall reads as \"fragmented, add a host\".",
+          "description": "Largest free single-host slot (after failover headroom) on the hosts\nthat take ordinary work: the biggest plain VM that could actually be\nseated right now. Only open hosts count: one dedicated to a segment or\na service, or reserved for its accelerator (a GPU box) or a specialist\narchitecture (RISC-V, Mainframe), is not counted, since placement keeps\nunclaimed, unpinned work off it; the vGPU figures\n(`largest_free_vgpu_slices`, `largest_free_gpu_mem_mb`) carry those.\nThe Capacity lens shows this vs the requested spec so a\n`FleetCapacityExhausted` shortfall reads as \"fragmented, add a host\".",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
         },
         "largest_free_vgpu_slices": {
-          "description": "Largest free vGPU partition on any SINGLE serviceable host: the biggest\nslice ask the fleet could seat right now.\n\n`free_vgpu_slices` is a fleet SUM and is therefore blind to\nfragmentation: twelve hosts holding 2 free slices each report \"24 free\"\nwhile a 4-slice VM cannot place anywhere. Show BOTH: the sum is what you\nown, this is what you can actually hand to one VM.",
+          "description": "Largest free vGPU partition on any SINGLE one of those hosts: the biggest\nslice ask the fleet could seat right now.\n\n`free_vgpu_slices` is a fleet SUM and is therefore blind to\nfragmentation: twelve hosts holding 2 free slices each report \"24 free\"\nwhile a 4-slice VM cannot place anywhere. Show BOTH: the sum is what you\nown, this is what you can actually hand to one VM.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -1309,7 +1316,7 @@
           "type": "number"
         },
         "monthly_revenue_dollars": {
-          "description": "Projected monthly revenue at the current operating rate (last\nhour × `tuning.hours_per_month`, the SAME month `monthly_burn_dollars`\nis denominated in). Computed from\nrecurring billing only, one-time signup bonuses and prepay credits are\nexcluded so accepting a prospect doesn't briefly extrapolate into a\nphantom monthly.",
+          "description": "Monthly revenue at the current operating rate: every LIVE tenant's last\nclosed hour × `tuning.hours_per_month`, the SAME month\n`monthly_burn_dollars` is denominated in\n(`Engine::estimated_monthly_revenue`, the figure the relocation gate\ntests and `CustomersSummary::mrr_total_cents` carries). Recurring billing\nonly: one-time signup bonuses and prepay credits are excluded. Money a\ndeparted tenant booked in the last hour is not in it;\n`TopBarMetrics::last_hour_revenue_dollars` is the booked hour.",
           "format": "double",
           "type": "number"
         },
@@ -1339,7 +1346,7 @@
           "type": "integer"
         },
         "total_gpu_mem_mb": {
-          "description": "Fleet GPU frame-buffer capacity (MB) across serviceable GPU hosts, and\nthe largest free block on any single host.\n\nFrame buffer is the SECOND vGPU bound and frequently the BINDING one: a\n32 GB/VM tenant on a `gpu_2x_2u` (8 slices, 48 GB) seats ONE VM, not the\ntwo its slice count implies.",
+          "description": "Fleet GPU frame-buffer capacity (MB) across those GPU hosts, and\nthe largest free block on any single host.\n\nFrame buffer is the SECOND vGPU bound and frequently the BINDING one: a\n32 GB/VM tenant on a `gpu_2x_2u` (8 slices, 48 GB) seats ONE VM, not the\ntwo its slice count implies.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -1394,7 +1401,7 @@
           "type": "integer"
         },
         "used_vcpu_milli": {
-          "description": "LIVE fleet CPU demand in millivcpu: the world-scope numerator for\n`used_vcpu_milli / total_vcpu_milli`, which is LOAD, a different question\nfrom the COMMITTED `(total - free) / total` the same struct answers.\n\nIt is here rather than folded client-side because `HostView::\nused_millivcpu` sits on the host TELEMETRY fingerprint half, so a host\noutside the session's `DetailScope::near_racks` refreshes one tick in\n`FAR_TELEMETRY_STRIDE` (64). A client sum therefore adds per-host samples\nup to 16 SIMULATED MINUTES apart in age, against a denominator that does\nnot rotate, so the ratio drifts as the two halves age apart, and two\nplayers standing in different rooms read different fleet CPU off one\nworld. `CustomersSummary`'s aggregates exist for the same reason.\n\nNAMEPLATE BASIS, matching `total_vcpu_milli`: wear scales storage IOPS\nonly, so there is no worn CPU ceiling to divide by.\n\n# `used_` AND `free_` ARE NOT COMPLEMENTS. THREE QUANTITIES, NOT TWO.\n\nThey sit side by side on this struct and read like a pair. They are not,\nand the arithmetic a reader would write if they believed the names is\nwrong with no failure to announce it:\n\n```text\ntotal - free  =  SUM over serviceable h of\n                   min(committed_millivcpu + service_reserved_millivcpu,\n                       eff_millivcpu)          <- COMMITTED ALLOCATION\nused          =  SUM over serviceable h of used_millivcpu_total\n                                             <- LIVE DEMAND\n```\n\n`Host::free_millivcpu` nets COMMITTED allocation and the service-plane\nreservation, with a per-host `saturating_sub`, so on an overcommitted\nhost `free` floors at 0 and `total - free` is the host's whole ceiling\nrather than what was committed on it.\n\n**THERE IS NO ORDERING INVARIANT AND `used <= total` IS FALSE.**\n`used_millivcpu_total` is demand and is deliberately NOT clamped to the\nceiling when a host has load (`traffic_sampling.rs`, the `load_demand\n== 0` arm clamps, the loaded arm does not): `actual > phys` is the\nDEFINITION of CPU contention, so a contended fleet legitimately reports\n`used_vcpu_milli > total_vcpu_milli` and a ratio above 1.0. Any code\nasserting or relying on the ordering is wrong about the domain, not\nabout the wire.\n\nSo: never write `total - used` and call it free, never write\n`used + free` and call it total. Held by\n`test_capacity_used_and_free_are_not_complements`.",
+          "description": "LIVE fleet CPU demand in millivcpu: the world-scope numerator for\n`used_vcpu_milli / total_vcpu_milli`, which is LOAD, a different question\nfrom the COMMITTED `(total - free) / total` the same struct answers.\n\nIt is here rather than folded client-side because `HostView::\nused_millivcpu` sits on the host TELEMETRY fingerprint half, so a host\noutside the session's `DetailScope::near_racks` refreshes one tick in\n`FAR_TELEMETRY_STRIDE` (64). A client sum therefore adds per-host samples\nup to 16 SIMULATED MINUTES apart in age, against a denominator that does\nnot rotate, so the ratio drifts as the two halves age apart, and two\nplayers standing in different rooms read different fleet CPU off one\nworld. `CustomersSummary`'s aggregates exist for the same reason.\n\nNAMEPLATE BASIS, matching `total_vcpu_milli`: wear scales storage IOPS\nonly, so there is no worn CPU ceiling to divide by.\n\n# `used_` AND `free_` ARE NOT COMPLEMENTS. THREE QUANTITIES, NOT TWO.\n\nThey sit side by side on this struct and read like a pair. They are not,\nand the arithmetic a reader would write if they believed the names is\nwrong with no failure to announce it:\n\n```text\ntotal - free  =  SUM over landing h of\n                   min(committed_millivcpu + service_reserved_millivcpu,\n                       eff_millivcpu)          <- COMMITTED ALLOCATION\nused          =  SUM over landing h of used_millivcpu_total\n                                             <- LIVE DEMAND\n```\n\n`Host::free_millivcpu` nets COMMITTED allocation and the service-plane\nreservation, with a per-host `saturating_sub`, so on an overcommitted\nhost `free` floors at 0 and `total - free` is the host's whole ceiling\nrather than what was committed on it.\n\n**THERE IS NO ORDERING INVARIANT AND `used <= total` IS FALSE.**\n`used_millivcpu_total` is demand and is deliberately NOT clamped to the\nceiling when a host has load (`traffic_sampling.rs`, the `load_demand\n== 0` arm clamps, the loaded arm does not): `actual > phys` is the\nDEFINITION of CPU contention, so a contended fleet legitimately reports\n`used_vcpu_milli > total_vcpu_milli` and a ratio above 1.0. Any code\nasserting or relying on the ordering is wrong about the domain, not\nabout the wire.\n\nSo: never write `total - used` and call it free, never write\n`used + free` and call it total. Held by\n`test_capacity_used_and_free_are_not_complements`.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -1409,7 +1416,8 @@
         "free_uplink_capacity_gbps",
         "monthly_burn_dollars",
         "monthly_revenue_dollars",
-        "months_until_cash_out"
+        "months_until_cash_out",
+        "hours_per_month"
       ],
       "type": "object"
     },
@@ -1458,7 +1466,7 @@
           "type": "string"
         },
         "life_hours": {
-          "description": "This part's mean life in wear-hours (the owner SKU's MTBF times the\nkind's `life_factor`, fixed at mint). Paired with `age_hours` for the\nRepair tab's \"age 120 h · rated ~9, 000 h\" line. Mirrors\n`sim_core::component::Component.life_hours`.",
+          "description": "This part's mean life in wear-hours (the owner SKU's MTBF times the\nkind's `life_factor`, fixed at mint). Paired with `age_hours` for the\nRepair tab's \"age 120 h · rated ~9.0k h\" line. Mirrors\n`sim_core::component::Component.life_hours`.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -1490,9 +1498,15 @@
           "type": "integer"
         },
         "replacement_dollars": {
-          "description": "What Order replacement will charge, catalog price before macro\nmultipliers. `0` when no catalog row fits the part.",
+          "description": "What Order replacement will charge right now, the price the order is\nplaced at: the cheapest fitting catalog row times the active macro\nevents' and the scenario's price multipliers. Do not apply a macro\nmultiplier to it again. `0` when no catalog row fits the part.",
           "format": "double",
           "type": "number"
+        },
+        "replacement_lead_secs": {
+          "description": "How long that order takes to arrive, seconds, from the same quote as\n`replacement_dollars`: baseline lead time times the macro events' and\nthe scenario's lead multipliers, and halved (the pushable's effect) while\na parked crash cart serves the device's rack. `0` when no catalog row\nfits. Read per part per `InspectParts` poll, not per tick.",
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
         },
         "status": {
           "description": "`\"Healthy\"` / `\"Degraded\"` / `\"Failed\"`.",
@@ -1764,6 +1778,11 @@
           "format": "double",
           "type": "number"
         },
+        "scrub_monthly_dollars": {
+          "description": "Carrier-side flood protection: the active plan's fee plus, on a Transit\nplan, the clean inbound the protected lines carry at their current\nrate. 0 with no plan.",
+          "format": "double",
+          "type": "number"
+        },
         "service_debt_dollars": {
           "description": "Amortised loan repayment, clamped to the outstanding balance.",
           "format": "double",
@@ -1922,6 +1941,10 @@
           "description": "Steady-state MONTHLY revenue for this tenant's live contract,\n`GrossMargin::revenue`, i.e. `meter_projected` + `rate`, the same pair\nthat quotes a prospect. NOT an accumulator: pairing it with\n`revenue_total_dollars` (lifetime) would compare two different months.",
           "format": "double",
           "type": "number"
+        },
+        "over_latency_budget": {
+          "description": "Whether the tenant is over its tier's p99 budget on the window the SLA\nscores (`CustomerView::p99_recent_ms`): the engine's one answer\n(`Engine::state_over_latency_budget`), the same one SLA latency accrual,\nDiagnose and the incident row use. `false` for a tier with no budget and\nwhile no latency is live. Render this verdict; never compare a latency\nfield to `sla_p99_budget_ms` client-side.",
+          "type": "boolean"
         },
         "required_arch": {
           "description": "Raw CPU-arch requirement tag (\"x86_64\"/\"riscv\"/…) or \"\" if agnostic.",
@@ -2235,7 +2258,7 @@
           ]
         },
         "p99_latency_ms": {
-          "description": "p99 request latency over the LONG window (`CustomerState::latency`,\n`tuning.latency_window_secs`: a rolling 5 game-minutes). REQUEST-WEIGHTED:\n99% of the tenant's requests in the window were faster\nthan this, and a failed request counts at the request timeout, so this\nreaches the timeout once more than 1% of the window's requests failed.\n(It was the worst ~10 of 1000 per-sweep samples, ~4 game-hours.) This is\nthe SLA figure shown against `sla_p99_budget_ms`, stickier than\n`p99_recent_ms` and never to be relabelled \"now\".\n\n`None` while the tenant has no current latency: the window is empty, or\nno request has been sampled within `Engine::latency_live_horizon_ns`\n(one `tuning.incident_anomaly_dwell_secs`), so its samples are stale.",
+          "description": "p99 request latency over the LONG window (`CustomerState::latency`,\n`tuning.latency_window_secs`: a rolling 5 game-minutes). REQUEST-WEIGHTED:\n99% of the tenant's requests in the window were faster\nthan this, and a failed request counts at the request timeout, so this\nreaches the timeout once more than 1% of the window's requests failed.\n(It was the worst ~10 of 1000 per-sweep samples, ~4 game-hours.) This is\nthe sticky headline figure, stickier than `p99_recent_ms` and never to be\nrelabelled \"now\". The SLA does NOT score it: it scores `p99_recent_ms`,\nand `CustomerDetailView::over_latency_budget` is that verdict.\n\n`None` while the tenant has no current latency: the window is empty, or\nno request has been sampled within `Engine::latency_live_horizon_ns`\n(one `tuning.incident_anomaly_dwell_secs`), so its samples are stale.",
           "format": "double",
           "type": [
             "number",
@@ -2366,7 +2389,7 @@
           "type": "number"
         },
         "mrr_total_cents": {
-          "description": "MRR estimate in cents: `sum(c.revenue_last_hour_dollars) × 24 × 30 × 100`.\nCents instead of dollars for integer fingerprint exactness.",
+          "description": "`Engine::estimated_monthly_revenue` in whole cents, the figure\n`CapacityView::monthly_revenue_dollars` carries in dollars. Cents for\ninteger fingerprint exactness.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -2721,7 +2744,7 @@
           "type": "array"
         },
         "used_ports": {
-          "description": "How many ports currently carry a switch cable.",
+          "description": "Data ports holding a cable. A power cord is not one.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3240,13 +3263,13 @@
           "type": "number"
         },
         "lan_port_count": {
-          "description": "Live count of ports currently cabled to a switch, i.e. acting LAN.",
+          "description": "Live count of ports whose run reaches any other device, through any\npatch panels, i.e. acting LAN.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
         },
         "monthly_opex_dollars": {
-          "description": "Live projected monthly opex ($/mo), running fee + chassis power +\nseated-optic draw. Mirrors the host console's read.",
+          "description": "Live monthly opex ($/mo): running fee plus the watts the bill meters\nwhile it runs (chassis without its optics, the seated optics, the\noverhead of every cord past the first). Outside a rack the bill meters\nno watts and this is the fee alone. Mirrors the host console's\nread. Includes the live macro power multiplier; the shop's catalog\nfigure does not.",
           "format": "double",
           "type": "number"
         },
@@ -3319,6 +3342,7 @@
           "type": "integer"
         },
         "used_ports": {
+          "description": "Data ports holding a cable. A failed lead and a run that ends at an open\ncoupler count here and in neither figure above; a power cord counts\nnowhere.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3336,7 +3360,7 @@
           "type": "string"
         },
         "wan_port_count": {
-          "description": "Live count of this gateway's ports currently cabled to the carrier\n(a edd / patch panel), i.e. acting WAN. Derived from cabling,\nnot a nameplate: gateways are ARM-ASIC and have no fixed WAN ports.",
+          "description": "Live count of this gateway's ports whose run reaches a carrier handoff,\nthrough any patch panels, i.e. acting WAN. A failed lead reaches\nnothing. Derived from cabling, not a nameplate: gateways are ARM-ASIC\nand have no fixed WAN ports.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3369,10 +3393,14 @@
           "type": "integer"
         },
         "additional_units": {
-          "description": "How much more, in that class's own units. See [`Self::class_tag`], this\nis NOT a VM count except when `class_tag` is \"vm\"; the field name is\nkept for wire compatibility.",
+          "description": "How much more, in the unit [`Self::additional_units_measure`] names.\nThis is NOT a VM count except when `class_tag` is \"vm\"; the field name\nis kept for wire compatibility.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
+        },
+        "additional_units_measure": {
+          "description": "**What `additional_units` counts**, read off the asked class's\ndescriptor (`sim_core::growth::AskedUnit::of`): \"units\" (VMs for vm,\nworkers for k8s, database copies for db), \"gigabytes\" (obj, cdn),\n\"requests_per_second\" (fn) or \"proxies\" (lb; approving grows the\nrequest rate by each proxy's rating). `\"\"` from a payload that omits it.",
+          "type": "string"
         },
         "additional_vcpu_milli": {
           "description": "vCPU (milli) the ask demands.\n\n**This is the ask's footprint in ONE dimension of six, and which\ndimension matters depends on `class_tag`.** The engine computes a full\n`Footprint` (mvcpu, mem, ssd GB, ssd IOPS, vGPU slices, GPU mem) for\nevery ask. An object-store tenant asking for \"+1 GB of storage\" would\nread \"+0.6 vCPU, +1.1 GB RAM\" here and nothing at all about storage.\nRead the dimension that matches the class, not this one by default.",
@@ -3412,11 +3440,18 @@
           "type": "boolean"
         },
         "fit_recommendation": {
-          "description": "Contention-tier one-liner: \"Comfortable\" / \"Tight fit\" / \"Will run\noversubscribed (CPU shared under load)\" / \"Over capacity, add hardware\nfirst\" / \"Contract cannot grow further\" / \"No VM load\". \"No VM load\" is\nan ask that places nothing and cannot be served now; a serving one reads\n\"Comfortable\" or its tightness.",
+          "description": "Contention-tier one-liner as a `label-fit-*` message key, resolved with\n[`Self::fit_recommendation_args`] by the client; the HTTP API serves the\nEnglish sentence in its place. `label-fit-comfortable` / `label-fit-tight` /\n`label-fit-oversubscribed` / `label-fit-over-capacity` / `label-fit-contract-full` /\n`label-fit-no-vm-load`, or the `label-fit-dedicated-*` lines naming the segment.\n`label-fit-no-vm-load` is an ask that places nothing and cannot be served\nnow; a serving one reads `label-fit-comfortable` or its tightness.",
           "type": "string"
         },
+        "fit_recommendation_args": {
+          "description": "Facts for `fit_recommendation`: `segment` (a segment's name).",
+          "items": {
+            "$ref": "#/components/schemas/MsgArgView"
+          },
+          "type": "array"
+        },
         "fit_vcpu_after_pct": {
-          "description": "Projected fleet vCPU utilization after this ask's additional VMs land\n(physical basis, display-only). 0.0 when the customer runs no VM demand.",
+          "description": "Projected vCPU utilization of the hosts the ask lands on after it lands,\nagainst their sellable ceiling (the overcommit dial placement enforces,\nshared fleet and dedicated segment alike), display-only. 0.0 when the\ncustomer runs no VM demand.",
           "format": "double",
           "type": "number"
         },
@@ -3438,7 +3473,7 @@
           "type": "integer"
         },
         "resolution": {
-          "description": "\"\" while open; \"Approved\" / \"Refused\" / \"Lapsed\" once resolved.",
+          "description": "\"\" while open; \"Approved\" / \"Refused\" / \"Lapsed\" once resolved. A closed\nask (game frames only, see `WorldSnapshot::pending_growth_requests`)\ncarries what was asked and every measured `fit_*`, `segment_*` and\n`additional_*_milli`/`_mb`/`_gb`/`_iops` field at zero.",
           "type": "string"
         },
         "segment_dedicated_hosts": {
@@ -3453,7 +3488,7 @@
           "type": "integer"
         },
         "segment_free_vcpu_milli": {
-          "description": "Free/total capacity of the serviceable hosts this customer's ask can\nland on (the set the fit verdict judged), whether or not the customer\nsits on a dedicated segment.",
+          "description": "Free/total capacity of the hosts this customer's ask can land on\n(serviceable and not in maintenance, the set the fit verdict judged),\nwhether or not the customer\nsits on a dedicated segment.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3621,7 +3656,7 @@
           "type": "number"
         },
         "effective_nic_gbps": {
-          "description": "The line rate this host can ACTUALLY push (Gbps): the LAG\naggregate when its NICs are bonded, else the forwarding link's\nnegotiated rate, else the SKU nameplate when unwired. Same figure and\nsame meaning as `HostConsoleSnapshot::effective_nic_gbps` (the\nfocused-host twin), folded here so a fleet-wide reader (the Network\npage's busiest-hosts ranking) has a real per-host denominator.\n\n0 on the first tick after a load, before the engine's metrics sweep has\nrun once (`Engine::traffic.host_effective_nic_gbps` is rebuilt on the first\nsweep, `#[serde(skip)]`, never persisted). A CLIENT MUST NEVER DIVIDE\nBY THIS RAW: treat 0 as \"not yet known\" and fall back to the SKU\nnameplate rather than producing NaN or an infinite share.",
+          "description": "The line rate this host can ACTUALLY push (Gbps): the LAG\naggregate when its NICs are bonded, else the forwarding link's\nnegotiated rate, 0 when it is wired but no link is live, and the SKU\nnameplate when unwired. Wired is a data cable seated on one of its NICs,\nso a lead into a patch panel with a dark far face reads 0. Same figure\nand same meaning as `HostConsoleSnapshot::effective_nic_gbps` (the\nfocused-host twin), folded here so a fleet-wide reader (the Network\npage's busiest-hosts ranking) has a real per-host denominator.\n\nAlways known, as of the last sweep: 0 means no live link and nothing\nelse. A host cabled or unplugged since then ships its old rate until the\nnext sweep. A CLIENT MUST NEVER DIVIDE BY THIS RAW.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -4170,7 +4205,7 @@
           "type": "integer"
         },
         "root_entity_kind": {
-          "description": "Which device kind `root_entity_id` names when the root is a part on a\ndevice (`ComponentFailed`, `ModuleFailed`): `\"Host\"` / `\"Switch\"` /\n`\"Gateway\"` / `\"Appliance\"`. Device ids are per-kind counters, so the\nid alone cannot say which box. Empty for every other root, whose\n`root_kind` already fixes the kind.",
+          "description": "Which entity kind `root_entity_id` names: the device, link or tenant the\nfault sits on, `\"Host\"` / `\"Switch\"` / `\"Gateway\"` / `\"Appliance\"` /\n`\"Cable\"` / `\"Edd\"` / `\"Rack\"` / `\"Lag\"` / `\"Customer\"`, the same tags as\n`EventView::entity_kind` and (lowercased) `SiemRecordView::source_kind`.\nA part root (`ComponentFailed`, `ModuleFailed`) names its device. Ids are\nper-kind counters, so the pair is the join key. Empty for a root with no\nsingle subject (a zone, a trunk lane, a loop, DNS, an MLAG pair).",
           "type": "string"
         },
         "root_kind": {
@@ -5139,68 +5174,14 @@
           },
           "type": "array"
         },
-        "dedicated_free_disk_gb": {
-          "description": "Free SSD (GB) summed over the dedicated host-set (`free_ssd_gb`). `0`\nwhen logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_free_mem_mb": {
-          "description": "Free memory (MB) summed over the dedicated host-set (`free_mb`). `0`\nwhen logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_free_vcpu_milli": {
-          "description": "Free physical vCPU (millivcpu) summed over the dedicated host-set,\n`free_millivcpu` per host, the SAME accessor the per-host `HostView`\ncapacity reports, so a customer confined to this segment reads a meter\ncomparable to the fleet's. `0` when logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_free_vgpu_slices": {
-          "description": "Free vGPU slices summed over the dedicated host-set (`free_vgpu_slices`\nper host, the fleet capacity's accessor). `0` when logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_host_count": {
-          "description": "Number of hosts dedicated to this segment. `0` = logical-only (the\ncustomer lands anywhere in the fleet, so the prospect card reads the\nfleet meter, not these figures). Same set as `dedicated_host_ids.len()`.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
         "dedicated_host_ids": {
-          "description": "Hosts whose `admit` is this segment (physically dedicated).",
+          "description": "Hosts whose `admit` is this segment (physically dedicated), sorted.\nEmpty = logical-only. A prospect's capacity on this segment is its\n`ProspectView.segment_fits` entry, not a sum over these hosts.",
           "items": {
             "format": "int32",
             "minimum": 0,
             "type": "integer"
           },
           "type": "array"
-        },
-        "dedicated_total_disk_gb": {
-          "description": "Total (eff) SSD (GB) of the dedicated host-set. `0` when logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_total_mem_mb": {
-          "description": "Total (eff) memory (MB) of the dedicated host-set. `0` when logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_total_vcpu_milli": {
-          "description": "Total (eff/wear-adjusted nominal) vCPU (millivcpu) of the dedicated\nhost-set. `0` when logical-only.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "dedicated_total_vgpu_slices": {
-          "description": "Total vGPU slices of the dedicated host-set. `0` when logical-only or\nwhen no dedicated host carries a GPU.",
-          "format": "int32",
-          "minimum": 0,
-          "type": "integer"
         },
         "explicit_customer_ids": {
           "description": "Customers explicitly pinned to this segment.",
@@ -5435,7 +5416,7 @@
       "type": "object"
     },
     "PlacementFailureView": {
-      "description": "**The gate that bound a placement, with its numbers.** It answers \"why is\nmy service short\" with structured data.\n\n`needed` and `available` are numbers in `unit`s of whatever the gate\nmeasures: distinct hosts for a spread contract, MB for memory, GB for disk.\nThe client writes the wording. A capacity figure reported for a gate that\ncounts distinct hosts would send the player to buy RAM that fixes nothing.\n\nThe empty state is `code: \"\"`. It means the last placement attempt for this\nservice did not fail, so there is no gate to name.",
+      "description": "**The gate that bound a placement, with its numbers.** It answers \"why is\nmy service short\" with structured data.\n\n`needed` and `available` are numbers in `unit`s of whatever the gate\nmeasures: distinct hosts for a spread contract, MB for memory, GB for disk.\nThe sentence rides as `msg_key` + `msg_args`. A capacity figure reported for a gate that\ncounts distinct hosts would send the player to buy RAM that fixes nothing.\n\nThe empty state is `code: \"\"`. It means the last placement attempt for this\nservice did not fail, so there is no gate to name.",
       "properties": {
         "available": {
           "description": "How many were actually available. For a capacity gate this is the MOST\nany single surviving candidate had, so the difference reads as a real\ngap rather than a fleet-wide total the unit cannot use anyway. A striped\nbucket CAN use the total, so when one holds its placement for lack of disk\n(`reason_tag` `ObjectStoreCapacityShort` on a `Healthy` service) `needed` is\none copy and this is what the whole fleet could lay of it.",
@@ -5457,6 +5438,17 @@
           "format": "int32",
           "minimum": 0,
           "type": "integer"
+        },
+        "msg_args": {
+          "description": "The facts `msg_key` prints.",
+          "items": {
+            "$ref": "#/components/schemas/MsgArgView"
+          },
+          "type": "array"
+        },
+        "msg_key": {
+          "description": "The gate as a sentence (`Binding::message`): a `ui-placement-bound-*`\nkey. Every client words the gate from this pair, never from the\ntokens above. Empty when no gate bound.",
+          "type": "string"
         },
         "needed": {
           "description": "How many `unit`s the placement needed.",
@@ -5485,7 +5477,9 @@
         "available",
         "shortfall",
         "considered",
-        "candidates"
+        "candidates",
+        "msg_key",
+        "msg_args"
       ],
       "type": "object"
     },
@@ -5569,7 +5563,7 @@
           "type": "integer"
         },
         "link_capacity_gbps": {
-          "description": "The rate this port's throughput was CLAMPED to, in Gbps: what the cage\ncan actually pass, which for a breakout trunk is the pool rather than one\nleg. `0` for a passive port (patch-panel jack, IEC inlet), which is also\nthe case where no clamp was applied.\n\nThis is `Engine::port_rate_ceiling_gbps`, so it may differ from the\nnested `PortView.link_capacity_gbps` on a trunk. Compare a rate against\nTHIS one.",
+          "description": "The rate this port's throughput was CLAMPED to, in Gbps: what the cage\ncan actually pass, which for a breakout trunk is the pool rather than one\nleg. `0` for a passive port (patch-panel jack, IEC inlet), which is also\nthe case where no clamp was applied.\n\nThis is the port's transit capacity (`capacity_of(CarrierKind::Port)`,\nvia `Engine::port_flow_clamped_with_ceiling`), so it may differ from the\nnested `PortView.link_capacity_gbps` on a trunk. Compare a rate against\nTHIS one.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -5616,7 +5610,7 @@
       "description": "Per-physical-port readout. `peer` is the *other end* of the cable on this\nport, None when the port is dark. The renderer uses `peer` to draw the\nport label tooltip (\"→ Switch S2 port 17\") without needing the cable list.",
       "properties": {
         "active": {
-          "description": "LINK TRUTH, the one rule every port surface reads\n(`PortLookup::port_link_active`, sim-project): a cable is seated AND\nthis end is live AND the far end is live. A cable with no far end yet\nfollows this end alone. \"Live\" is `PortLookup::endpoint_live`: a powered\ndevice must be operational, an EDD port asks\n`Engine::edd_port_link_live` (a WAN handoff needs a subscribed circuit),\nand a panel jack or rack power feed is\npassive and always live.\n\nNOT a traffic flag: it reads no throughput. `link` and `state` derive\nfrom it in the projection, so a port whose `port.state` is `Up` is\npublished `Down` when this is false. `PortLed.activity` computes traffic\nclient-side from `state` plus flow; `equipment_tooltip.gd` reads this\nfield for the port link line.\n\nClassified `Immediate` for the same reason `state` is: every input\n(occupancy, own power, peer power) is in the port signature or behind a\ndiscrete site.",
+          "description": "LINK TRUTH, the one rule every port surface reads\n(`PortLookup::port_link_active`, sim-project). True exactly when `state`\nis `\"Up\"`: the engine holds the port up (a cable seated, both ends\npowered, the card and the panel run complete, not Errored, Blocked or\nDisabled) AND both ends are live now. A breakout trunk stays active\nwhile one leg is live, EXCEPT when a leg's cable fails: the failure\nparks the whole trunk port `Errored` until it is repaired, the other\nlegs live or not. A gateway port on a carrier handoff with no internet\nline, and a patch-panel jack, are never active.\n\nNOT a traffic flag: it reads no throughput (`activity` is the band).\n\nClassified `Immediate` for the same reason `state` is: every input is\nin the port signature or behind a discrete site.",
           "type": "boolean"
         },
         "activity": {
@@ -5671,7 +5665,8 @@
           "type": "string"
         },
         "link": {
-          "$ref": "#/components/schemas/PortLink"
+          "$ref": "#/components/schemas/PortLink",
+          "description": "The speed class the link negotiated. `Down` on every port whose `state`\nis not `\"Up\"`."
         },
         "link_capacity_gbps": {
           "description": "Port-link capacity in Gbps (e.g. 1, 10, 25, 100). Pulled from\n`Port.link_capacity_gbps`, the negotiated speed; equals the SKU rating\ntoday and may shift later if cable kind reduces it.",
@@ -5684,7 +5679,7 @@
           "type": "string"
         },
         "no_line": {
-          "description": "True when this port reads Down because the carrier handoff it is, or is\ncabled to, has no internet line: an EDD WAN handoff with no purchased\nline bound to it (a legacy unbound line covers every handoff), set on\nthe EDD port and on the gateway port cabled to it. False during an\noutage only for the gateway-less first handoff, which the engine lights\noff any live line; with a gateway an unlined handoff stays flagged. False\nfor a LAN port and for every other owner. The projection computes it from\n`Engine::edd_port_has_purchased_line`; the client names the reason from\nthis flag alone.",
+          "description": "True when this port reads Down because the carrier handoff it is, or is\ncabled to, has no internet line: an EDD WAN handoff with no purchased\nline bound to it (a legacy unbound line covers every handoff), set on\nthe EDD port and on the gateway port cabled to it. A carrier outage does\nnot change it. False for a LAN port and for every other owner. The projection computes it from\n`Engine::edd_port_has_purchased_line`; the client names the reason from\nthis flag alone.",
           "type": "boolean"
         },
         "peer": {
@@ -5706,6 +5701,10 @@
         "state": {
           "description": "Operational state, from `Port.state`, one of \"Down\", \"Up\",\n\"Errored\", \"Disabled\". Drives LED colour at the renderer.",
           "type": "string"
+        },
+        "wan_side": {
+          "description": "True when this port is a WAN-side port by the engine's own role: an\nappliance WAN port (`PortKind::ApplianceWan`) or an EDD carrier handoff\n(`PortKind::EddWan`). Fixed by the SKU at mint time, never by what is\ncabled to it, so a console labels the side from this flag alone. False\nfor every other port.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5720,7 +5719,7 @@
       "description": "One prospect's serve verdict for ONE existing segment: the same rule as the\nprospect's own `fit_*`, measured against the serviceable hosts that admit\neach of its service classes under that segment's VRF and the prospect's\ntier (dedicated hosts, plus open hosts the segment's pools do not claim).\nPresent for every segment, with or without dedicated hosts. The card reads\nit instead of the shared `fit_*` when the player picks that segment.",
       "properties": {
         "fit_can_serve_now": {
-          "description": "Every asked class fits the hosts admitting it, and the whole ask fits\ntheir union, right now.",
+          "description": "Every asked class fits the hosts admitting it, spread as placement will\nhold it, and the whole ask fits their union, right now. The rule is\n`ProspectView.fit_can_serve_now`'s.",
           "type": "boolean"
         },
         "fit_mem_after_pct": {
@@ -5736,8 +5735,15 @@
           "type": "boolean"
         },
         "fit_recommendation": {
-          "description": "Engine-classified one-liner for the segment, the twin of\n`ProspectView.fit_recommendation`.",
+          "description": "Engine-classified one-liner for the segment as a `label-fit-*` message key,\nthe twin of `ProspectView.fit_recommendation`; a segment that cannot\nhold it reads `label-fit-over-segment`.",
           "type": "string"
+        },
+        "fit_recommendation_args": {
+          "description": "Facts for `fit_recommendation`: `segment` (its name) and `grain`.",
+          "items": {
+            "$ref": "#/components/schemas/MsgArgView"
+          },
+          "type": "array"
         },
         "fit_vcpu_after_pct": {
           "description": "vCPU / RAM fullness of those hosts after the prospect lands.",
@@ -5924,7 +5930,7 @@
           "type": "integer"
         },
         "fit_can_serve_now": {
-          "description": "True when the current fleet has free vCPU, memory **and** disk headroom\nfor this prospect's initial demand right now (no new hardware needed).",
+          "description": "True when the current fleet has free vCPU, memory **and** disk headroom\nfor this prospect's initial demand right now (no new hardware needed),\nspread as placement will hold it. A class held to a spread (the\ncontract's redundancy tier or stated fault ask, or the class's own:\ndatabase copies, cluster workers and proxies on separate hosts) is\nseated domain by domain, no domain taking more than its even share. An\nobject-storage bucket keeps one copy per distinct fault domain at its\ngrain (a separate host by default, a separate zone for a multi-zone\ncontract), so a bucket asking more copies than the site has domains\nthere is never whole: that reads as a blocker, never Comfortable. False\nwhenever `fit_recommendation` names a blocker.",
           "type": "boolean"
         },
         "fit_mem_after_pct": {
@@ -5940,8 +5946,15 @@
           "type": "boolean"
         },
         "fit_recommendation": {
-          "description": "Engine-classified one-liner for the card: \"Comfortable\" / \"Tight fit\" /\n\"Will run oversubscribed (CPU shared under load)\" / \"Over capacity, add\nhardware first\" / \"Needs GPU hardware, add a GPU host first\" /\n\"No VM load\".",
+          "description": "Engine-classified one-liner for the card as a `label-fit-*` message key,\nresolved with [`Self::fit_recommendation_args`] by the client; the HTTP\nAPI serves the English sentence in its place. `label-fit-comfortable` /\n`label-fit-tight` / `label-fit-oversubscribed` / `label-fit-over-capacity` /\n`label-fit-needs-gpu` / `label-fit-needs-disk` / `label-fit-no-vm-load`, or the first\nblocker: a refusal (`label-fit-needs-*`, `label-fit-open-second-zone`,\n`label-fit-region-not-operating`, `label-fit-offering-locked`), an architecture no\nhost runs (`label-fit-arch-not-owned`, `label-fit-arch-not-in-segment`), storage\n(`label-fit-out-of-storage`), too few fault domains for a bucket's copies\n(`label-fit-too-few-domains`) or too little room to spread it\n(`label-fit-spread-short`).",
           "type": "string"
+        },
+        "fit_recommendation_args": {
+          "description": "Facts for `fit_recommendation`: `grain`, the fault-domain tag (\"host\",\n\"switch\", \"az\", \"region\", \"power\", \"router\") a spread or copies line\nnames.",
+          "items": {
+            "$ref": "#/components/schemas/MsgArgView"
+          },
+          "type": "array"
         },
         "fit_ssd_after_pct": {
           "description": "The DISK axis, on the same basis as the two above. `contract_footprint`\ncomputes `Resource::SsdGb` (an object-storage bucket, a CDN origin, a\nDB's backup copies, a VM's block volume); without this axis a card asking\nfor 821 GB would show no disk meter at all and read \"Comfortable\" beside\nit. 0.0 when the bundle asks for no bytes.",
@@ -6358,14 +6371,21 @@
       "type": "object"
     },
     "RelocationGateView": {
-      "description": "One unlock gate for relocating to the next site, with live progress,\ndrives the relocation-screen checklist. `current`/`target` are pre-\nformatted for display (e.g. \"3, 200\" vs \"5, 000\", \"0.42\" vs \"0.40\").",
+      "description": "One unlock gate for relocating to the next site, with live progress,\ndrives the relocation-screen checklist. `current`/`target` are pre-\nformatted for display (e.g. \"$3,200\" vs \"$5,000\", \"0.42\" vs \"0.40\").",
       "properties": {
         "current": {
           "type": "string"
         },
         "label": {
-          "description": "\"Cash\" / \"Reputation\" / \"Active customers\" / \"Total revenue\" / \"Quest\".",
+          "description": "The gate's name as a key (`sim_i18n::GateLabel`, `label-gate-*`), the\nsame key the objective row for the gate carries; worded with\n`label_args`.",
           "type": "string"
+        },
+        "label_args": {
+          "description": "The facts `label` prints; empty for every shipped gate.",
+          "items": {
+            "$ref": "#/components/schemas/MsgArgView"
+          },
+          "type": "array"
         },
         "met": {
           "type": "boolean"
@@ -6449,7 +6469,7 @@
       "type": "object"
     },
     "RelocationTenantView": {
-      "description": "One tenant's exposure to a relocation's migration window. The client\nrenders the live \"won't wait\" list + MRR-at-risk by filtering these to\n`patience_hours < selected_window_hours`. Sorted least-patient first.",
+      "description": "One tenant's exposure to a relocation's migration window. The client\nrenders the live \"won't wait\" list + MRR-at-risk from the tenants the\nselected window's `leaver_ids` names. Sorted least-patient first.",
       "properties": {
         "customer_id": {
           "format": "int32",
@@ -6465,7 +6485,7 @@
           "type": "string"
         },
         "patience_hours": {
-          "description": "This tenant churns on commit if the chosen window exceeds this.",
+          "description": "Hours this tenant will wait through a migration. Whether it leaves on\na given window is that window's `leaver_ids`.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -6504,6 +6524,15 @@
         "label": {
           "description": "Display label (\"Rushed cutover\").",
           "type": "string"
+        },
+        "leaver_ids": {
+          "description": "Customer ids the commit loses on this window: the engine's own churn\nset, empty when relocation churn is off. The \"won't wait\" list.",
+          "items": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
         },
         "new_capital_dollars": {
           "description": "The cash the commit lands on this window: `cash_dollars +\nfunding_grant_dollars + estimated_liquidation_dollars - clawback_dollars`.",
@@ -6578,7 +6607,7 @@
       "description": "Lifetime revenue ledger split by service kind, projected from\n`Engine::revenue_breakdown`. Sum of `services[].dollars` plus `platform_fee`,\n`signup_bonuses_dollars` and `reservation_prepay_dollars` equals\n`topbar.total_revenue_dollars`; `burst_last_hour_cents` is a memo and is not\npart of the sum. Drives the dashboard's\nServices drilldown: tier-locked services that haven't been sold yet\nstill have a row, at $0.",
       "properties": {
         "burst_last_hour_cents": {
-          "description": "VM and managed-DB burst vCPU billing in the hour `topbar.\nlast_hour_revenue_dollars` covers, in cents. A memo, already inside the\nvm row (a managed database's compute books into the vm bucket, so its\nburst is there too) and inside the MRR figures, which extrapolate that\nsame hour: add it to nothing. It falls as a higher overcommit target leaves\nhosts less spare to grant bursts from.",
+          "description": "VM and managed-DB burst vCPU billing in the hour `topbar.\nlast_hour_revenue_dollars` covers, in cents. A memo, already inside the\nvm row (a managed database's compute books into the vm bucket, so its\nburst is there too): add it to nothing. It is the BOOKED hour's share,\ntenants that have since left included, so it is not a part of the MRR\nfigures (`CapacityView::monthly_revenue_dollars`), which count live\ntenants only: subtract it from neither. It falls as a higher overcommit\ntarget leaves hosts less spare to grant bursts from.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -6971,19 +7000,19 @@
           "description": "`ProbeReason::label()`, why `state` isn't `Healthy`, or the advisory on a\nservice that is: `Healthy` with a reason other than `Ok` means it serves\nand something needs the player (a spread short of its cap, a bucket\nholding its placement because the fleet is out of disk). A\nPRE-RENDERED English sentence with no magnitudes; kept for\ncompatibility, but `placement` is what a card should size a remedy\nfrom.\n\nPROSE. Display fallback only, branch on `reason_tag`.",
           "type": "string"
         },
-        "reason_args": {
-          "description": "The facts `reason_key` is resolved with. Empty when `reason_key` is.",
+        "reason_msg_args": {
+          "description": "The facts `reason_msg_key` is resolved with. Empty when it is.",
           "items": {
             "$ref": "#/components/schemas/MsgArgView"
           },
           "type": "array"
         },
-        "reason_key": {
-          "description": "Message key for the reason sentence when it carries NUMBERS the static\n`label-probe-<reason_tag>` line cannot (the spread advisory, key\n`label-spread-note`; a held bucket, key `label-bucket-held`); empty\notherwise. With `reason_args` it is the sentence the client resolves in the\nreader's language. For the spread advisory `reason` above is its\npre-rendered English twin; a held bucket's `reason` is the numberless label\nand `placement` carries its numbers.",
+        "reason_msg_key": {
+          "description": "Message key for the reason sentence when it carries NUMBERS the static\n`label-finding-<reason_tag>` line cannot (the spread advisory, key\n`label-spread-note`; a held bucket, key `label-bucket-held`; a bucket\nwaiting on a drain, key `label-bucket-waits-on-drain`); empty otherwise.\nWith `reason_msg_args` it is the sentence the client resolves in the\nreader's language, and the HTTP API resolves it into `reason_message`.\n`reason` above stays the numberless label.",
           "type": "string"
         },
         "reason_tag": {
-          "description": "`ProbeReason::tag()`, the STABLE slug behind `reason` (`\"Ok\"`,\n`\"FleetCapacityExhausted\"`, ...), same shape and intent as\n`FindingView.kind_tag`. The client tests `reason_tag != \"Ok\"` for\n\"has a problem\" and resolves the sentence from\n`label-probe-<reason_tag>`.\n\nThis field exists so the client never compares against `reason`\nitself (see the note on that field and `ProbeReason::label`): that\ncomparison is untranslatable AND breaks the day `Ok`'s wording moves.",
+          "description": "`ProbeReason::tag()`, the STABLE slug behind `reason` (`\"Ok\"`,\n`\"FleetCapacityExhausted\"`, ...), the same value a finding about this\nservice carries in `FindingView.kind_tag`. The client tests\n`reason_tag != \"Ok\"` for \"has a problem\" and resolves the sentence from\n`label-finding-<reason_tag>`, the finding row's key.\n\nThis field exists so the client never compares against `reason`\nitself (see the note on that field and `ProbeReason::label`): that\ncomparison is untranslatable AND breaks the day `Ok`'s wording moves.",
           "type": "string"
         },
         "region_id": {
@@ -7377,12 +7406,12 @@
           "type": "integer"
         },
         "effective_capex_dollars": {
-          "description": "Effective capex after macro-event multipliers, what the\nplayer actually pays right now.",
+          "description": "What ordering this SKU charges right now: its catalog price times the\nactive macro events' and the scenario's price multipliers.",
           "format": "double",
           "type": "number"
         },
         "effective_lead_hours": {
-          "description": "Effective lead time after macro multipliers, what the player\nwill actually wait if they order now.",
+          "description": "How long an order placed now takes, in whole hours: the baseline times\nthe macro events' and the scenario's lead multipliers (difficulty\nincluded). An order for a device on a rack a crash cart serves takes\nless; this row is for no one device.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -7775,7 +7804,7 @@
           "type": "array"
         },
         "monthly_opex_dollars": {
-          "description": "Live projected monthly opex ($/mo), running fee + chassis power +\nthis switch's seated-optic draw, plus every seated module's running\nfee and draw on a modular chassis. Mirrors the host console's\n`monthly_opex_dollars` read.",
+          "description": "Live monthly opex ($/mo): running fee plus the watts the bill meters\nwhile it runs (chassis without its optics, the seated optics, the\noverhead of every cord past the first), plus every seated module's\nrunning fee and draw on a modular chassis. Outside a rack (the wall\nshelf) the bill meters no watts and this is the fees alone. Mirrors the host console's\n`monthly_opex_dollars` read. Includes the live macro power multiplier;\nthe shop's catalog figure does not.",
           "format": "double",
           "type": "number"
         },
@@ -7869,7 +7898,7 @@
           "description": "Topology-derived role: where this switch sits in the fabric.\nComputed each snapshot from cable wiring (NOT the SKU's static\n`sim_core::switch::SwitchRole`, which describes the catalog\nclass: `Desktop`/`Access`/`ToR`/`Leaf`/`Aggregation`/`Spine`).\nNetView uses this to pick \"edge switch\" / \"core switch\" sub-labels."
         },
         "saturated": {
-          "description": "`true` when the northbound trunk is full: `egress_gbps` over\n`trunk_capacity_gbps`. Independent of `fabric_saturated`.",
+          "description": "`true` when the northbound trunk is saturated: the customer traffic\ntrying to cross it (what it carried plus what it held back, either\ndirection, both planes, migration copies excluded) reaches\n`trunk_capacity_gbps`. A link never carries more than its speed, so\nthis can be true while `egress_gbps` sits at or under the capacity.\nIndependent of `fabric_saturated`.",
           "type": "boolean"
         },
         "sku_name": {
@@ -8055,7 +8084,7 @@
           "type": "number"
         },
         "busiest_host_id": {
-          "description": "The online host with the highest live CPU share\n(`used_millivcpu / physical_vcpu`), 0 when there is none.",
+          "description": "The online host with the highest live CPU share (`used_millivcpu`\nover its effective vCPU, `sim_core::host::used_cpu_share_effective`),\n0 when there is none.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -8080,7 +8109,7 @@
           "type": "number"
         },
         "contended_host_count": {
-          "description": "Online hosts whose live demand exceeds their effective vCPU (the same\npredicate as `HostView::contention_state == \"contended\"`).",
+          "description": "Online hosts not in maintenance (the host set of `CapacityView`) whose\nlive demand exceeds their effective vCPU (the same predicate as\n`HostView::contention_state == \"contended\"`).",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -8130,12 +8159,12 @@
           "type": "integer"
         },
         "fleet_disk_pct": {
-          "description": "Disk used across online hosts, weighted by nameplate disk\n(`HostView::ssd_used_pct` x the SKU's disk), 0..1.",
+          "description": "Disk used across online hosts not in maintenance, weighted by nameplate\ndisk (`HostView::ssd_used_pct` x the SKU's disk), 0..1.",
           "format": "double",
           "type": "number"
         },
         "fleet_mem_pct": {
-          "description": "Live memory requested across online hosts, weighted by each host's\nnameplate memory (`HostView::mem_requested_pct` x the SKU's memory,\nover the nameplate sum), 0..1. The Capacity page's own rule.",
+          "description": "Live memory requested across online hosts not in maintenance, weighted\nby each host's nameplate memory (`HostView::mem_requested_pct` x the\nSKU's memory, over the nameplate sum), 0..1. The Capacity page's own rule,\nover the host set of `CapacityView`.",
           "format": "double",
           "type": "number"
         },
@@ -8250,7 +8279,7 @@
           "type": "number"
         },
         "warm_host_count": {
-          "description": "Online hosts past 80% of their effective vCPU but not contended\n(`HostView::contention_state == \"warm\"`).",
+          "description": "Online hosts not in maintenance past 80% of their effective vCPU but not\ncontended (`HostView::contention_state == \"warm\"`).",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -8497,6 +8526,6 @@
     }
   },
   "generation": "v1alpha1",
-  "minor": 10,
+  "minor": 11,
   "root": "ModSnapshot"
 }

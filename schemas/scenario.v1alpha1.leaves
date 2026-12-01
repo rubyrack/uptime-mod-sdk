@@ -986,7 +986,6 @@ TuningParams.az_repair_hours_min u64 optional
 TuningParams.backbone_capacity_gbps f64 optional
 TuningParams.backbone_latency_ms f64 optional
 TuningParams.baseline_ewma_alpha f64 optional
-TuningParams.block_contention_latency_ms u64 optional
 TuningParams.breach_cooldown_secs f64 optional
 TuningParams.breach_health_hit f64 optional
 TuningParams.breach_intrusion_ref f64 optional
@@ -1018,7 +1017,6 @@ TuningParams.cdn_pop_millivcpu u32 optional
 TuningParams.cooling_tick_minutes u64 optional
 TuningParams.cpu_contention_dwell_secs f64 optional
 TuningParams.customer_dm_ttl_days f64 optional
-TuningParams.days_per_month u64 optional
 TuningParams.db_baseline_cpu_util f64 optional
 TuningParams.db_failover_fail_ratio f64 optional
 TuningParams.db_failover_minutes u64 optional
