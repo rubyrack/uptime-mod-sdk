@@ -227,9 +227,9 @@ With no SKU it prints a short table with one line for each host and switch: the 
 
 ```
 game release: <game release>
-Rust SDK crate: <!-- mod:crate -->0.12<!-- /mod:crate -->.x
-content schema: v1alpha1, minor <!-- mod:minor -->11<!-- /mod:minor -->
-mod API: v1alpha1, minor <!-- mod:minor -->11<!-- /mod:minor -->
+Rust SDK crate: <!-- mod:crate -->0.13<!-- /mod:crate -->.x
+content schema: v1alpha1, minor <!-- mod:minor -->12<!-- /mod:minor -->
+mod API: v1alpha1, minor <!-- mod:minor -->12<!-- /mod:minor -->
 ```
 
 `<game release>` stands for the release number of the game the CLI came with, such as `0.2.0`.

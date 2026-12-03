@@ -37,7 +37,7 @@ Each subfolder is one pack. If the folder does not exist, create it. Restart the
   "id": "com.example.my-hardware",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 11,
+  "api_minor": 12,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["content"],
   "content": ["hardware"],
@@ -81,7 +81,7 @@ The game accepts an `api_minor` between two limits. The low limit is the latest 
 
 A hardware row that sets a field added at minor <!-- mod:history -->10<!-- /mod:history -->, such as `name`, `rack_units` or `ports`, needs an `api_minor` of at least <!-- mod:history -->10<!-- /mod:history -->. The game does not check this when it loads your pack, but a game that serves an older minor refuses the field as unknown. `uptime-mod validate` reports it as `api_minor_too_low`, see [Hardware errors](#hardware-errors).
 
-The current minor is `<!-- mod:minor -->11<!-- /mod:minor -->`; minors <!-- mod:shipped -->0 to 11<!-- /mod:shipped --> have shipped. A scenario pack built against an older minor is refused by name when a later minor removed or renamed a scenario field or enum variant its files use. [Reference](REFERENCE.md#how-versions-work) lists each minor's breaks. While `v1alpha1` is a preview, a minor may contain a break. The ledgers in [Reference](REFERENCE.md) record every change.
+The current minor is `<!-- mod:minor -->12<!-- /mod:minor -->`; minors <!-- mod:shipped -->0 to 12<!-- /mod:shipped --> have shipped. A scenario pack built against an older minor is refused by name when a later minor removed or renamed a scenario field or enum variant its files use. [Reference](REFERENCE.md#how-versions-work) lists each minor's breaks. While `v1alpha1` is a preview, a minor may contain a break. The ledgers in [Reference](REFERENCE.md) record every change.
 
 ## Hardware packs
 
@@ -214,7 +214,7 @@ This pack adds a 3U host, a cheaper variant of it that shares its model, and a 1
   "id": "com.example.my-hardware",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 11,
+  "api_minor": 12,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["content"],
   "content": ["hardware", "art", "locale"],

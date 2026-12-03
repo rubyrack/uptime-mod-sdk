@@ -8,7 +8,7 @@ use serde::Deserialize;
 /// The mod API generation this module was generated from.
 pub const API_GENERATION: &str = "v1alpha1";
 /// The snapshot schema minor this module was generated from.
-pub const API_MINOR: u32 = 11;
+pub const API_MINOR: u32 = 12;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ActiveAttackView {
@@ -1316,6 +1316,8 @@ pub struct HostView {
     pub link_mixed: bool,
     #[serde(default)]
     pub locating: bool,
+    #[serde(default)]
+    pub maintenance: bool,
     pub mem_requested_pct: f32,
     #[serde(default)]
     pub model_sku: String,
@@ -2757,6 +2759,8 @@ pub struct TopBarMetrics {
     pub north_south_gbps: f64,
     #[serde(default)]
     pub online_host_count: u32,
+    #[serde(default)]
+    pub power_draw_w: u32,
     pub public_ips_max: u32,
     pub public_ips_used: u32,
     #[serde(default)]

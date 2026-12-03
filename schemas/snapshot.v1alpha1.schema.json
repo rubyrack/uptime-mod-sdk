@@ -143,7 +143,7 @@
           "type": "number"
         },
         "forwarding_ceiling_gbps": {
-          "description": "The appliance's effective FORWARDING ceiling with deep inspection's\npenalty applied, `fabric_load_gbps` is the load against it, and it IS\nthe threshold `fabric_saturated` flips on. **Keyed on the WAN UPLINK\nCHAIN (`SecurityApplianceSku::wan_port_capacity_gbps`), not the raw ASIC\n`fabric_capacity_gbps`**: a box cannot forward faster than its\nnarrowest WAN leg, and the engine's own verdict is WAN-capped via\n`effective_ceiling_gbps`'s `ApplianceFabric` arm, so the readout agrees\nwith the flag beside it (on `fw_basic`, 20 G ASIC and 11 G WAN pair, it\nreads 11.0). Collapses toward `inspection_capacity_gbps` as\ninspection engages. Mirrors `GatewayView::forwarding_ceiling_gbps` (same\nshared curve, `sim_core::security::effective_forwarding_capacity_gbps`,\nsame reason: a client dividing `fabric_load_gbps` by a nameplate\ndisagreed with the engine's own saturation verdict). Never re-derive it\nrenderer-side.",
+          "description": "The appliance's effective FORWARDING ceiling with deep inspection's\npenalty applied: the load `fabric_load_gbps` is measured against, and the\nthreshold `fabric_saturated` flips on. **Keyed on the WAN UPLINK CHAIN\n(`SecurityApplianceSku::wan_port_capacity_gbps`), not the raw ASIC\n`fabric_capacity_gbps`**: a box cannot forward faster than its narrowest\nWAN leg, and the engine's verdict is WAN-capped (`effective_ceiling_gbps`'s\n`ApplianceFabric` arm), so `fw_basic` (20 G ASIC, 11 G WAN) reads 11.0.\nCollapses toward `inspection_capacity_gbps` as inspection engages.\nMirrors `GatewayView::forwarding_ceiling_gbps` (shared curve\n`sim_core::security::effective_forwarding_capacity_gbps`); never\nre-derive it renderer-side.",
           "format": "double",
           "type": "number"
         },
@@ -991,7 +991,7 @@
           "type": "boolean"
         },
         "path": {
-          "description": "Full ordered anchor sequence the cable runs through, port A →\nport B, `sim_core::cable::RouteAnchor`, THE one anchor\nvocabulary (client-send, engine-store, engine-emit). First and\nlast anchor are always `Port`. Middle anchors describe in-rack\nmanagement (`Strip`), rack-edge transitions (`Edge`),\nside-panel rail holes (`RailHole`), and inter-rack runs\n(`Tray`). This is already the FULL resolved route, the engine\nexpands strip runs into their marker/channel sequence\n(`expand_strip_chains_rack`) before emitting, so the renderer\nonly ever draws between consecutive anchors, never re-derives\nwhich ones to visit. When this is shorter than 3 entries (just\nthe two endpoint ports), the renderer treats the cable as\nfreely draped, same as the legacy `routed_via.is_empty()` case.",
+          "description": "Full ordered anchor sequence the cable runs through, port A → port B\n(`sim_core::cable::RouteAnchor`, THE one anchor vocabulary for\nclient-send, engine-store and engine-emit). First and last are always\n`Port`; middle anchors are in-rack management (`Strip`), rack-edge\ntransitions (`Edge`), side-panel rail holes (`RailHole`) and inter-rack\nruns (`Tray`). It is the FULL resolved route (strip runs are expanded by\n`expand_strip_chains_rack`), so the renderer only draws between\nconsecutive anchors. Fewer than 3 entries (just the endpoint ports) means\nfreely draped, like an empty `routed_via`.",
           "items": {
             "$ref": "#/components/schemas/RouteAnchor"
           },
@@ -1384,7 +1384,7 @@
           "type": "integer"
         },
         "unplaceable_unit_count": {
-          "description": "Total contracted CAPACITY the fleet cannot seat right now, summed\nacross every customer AND every service class they buy, VMs, database\ncopies, cluster workers, CDN POPs, LB proxies, object-store copies,\nfunction capacity.\n\nCounts every service class, so a tenant whose load balancer, CDN,\nbucket or Kubernetes cluster cannot place contributes here too.\n\n\"Cannot be seated\" means the probe's reason is a capacity/feasibility\none (`Engine::probe_reason_blocks_placement`). Capacity that is merely\nwaiting for the next ensure pass, and units whose hosts are down, are\ndeliberately NOT counted: this number answers \"must I change the\nfleet\", not \"is anything unhappy\".",
+          "description": "Total contracted CAPACITY the fleet cannot seat right now, summed across\nevery customer AND every service class (VMs, database copies, cluster\nworkers, CDN POPs, LB proxies, object-store copies, function capacity).\n\"Cannot be seated\" means a capacity/feasibility reason\n(`Engine::probe_reason_blocks_placement`); capacity awaiting the next\nensure pass and units whose hosts are down are NOT counted: this answers\n\"must I change the fleet\", not \"is anything unhappy\".",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -1395,13 +1395,13 @@
           "type": "integer"
         },
         "used_ssd_iops": {
-          "description": "LIVE fleet storage demand in IOPS, and its WEAR-ADJUSTED ceiling.\n\nThe pair travels together so a client need not sum\n`HostView::iops_capacity` itself. `total_ssd_iops` is summed from\n`Host::eff_ssd_iops()`, the same accessor `HostView::iops_capacity` is\nprojected from, so an aged fleet cannot hide behind its as-bought IOPS.\n\n`used_ssd_iops` is on the rotated telemetry half for the same reason\n`used_vcpu_milli` is: its numerator rotates while its denominator moves\nonly on a host's install anniversary.\n\nSAME NAMING HAZARD AS THE CPU PAIR: this struct carries no\n`free_ssd_iops`, so there is nothing that looks like a complement. `used_ssd_iops` is live demand and `total_ssd_iops` is a\nwear-adjusted ceiling; demand may exceed it, which is what storage\ncontention IS. Do not derive headroom by subtracting.",
+          "description": "LIVE fleet storage demand in IOPS, and its WEAR-ADJUSTED ceiling.\n\nThe pair travels together so a client need not sum\n`HostView::iops_capacity`. `total_ssd_iops` sums `Host::eff_ssd_iops()`\n(the accessor behind `HostView::iops_capacity`), so an aged fleet cannot\nhide behind its as-bought IOPS. `used_ssd_iops` is on the rotated\ntelemetry half, as `used_vcpu_milli`. Same naming hazard as the CPU pair,\nwithout a `free_ssd_iops`: demand may exceed the wear-adjusted ceiling\n(storage contention), so do not derive headroom by subtracting.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
         },
         "used_vcpu_milli": {
-          "description": "LIVE fleet CPU demand in millivcpu: the world-scope numerator for\n`used_vcpu_milli / total_vcpu_milli`, which is LOAD, a different question\nfrom the COMMITTED `(total - free) / total` the same struct answers.\n\nIt is here rather than folded client-side because `HostView::\nused_millivcpu` sits on the host TELEMETRY fingerprint half, so a host\noutside the session's `DetailScope::near_racks` refreshes one tick in\n`FAR_TELEMETRY_STRIDE` (64). A client sum therefore adds per-host samples\nup to 16 SIMULATED MINUTES apart in age, against a denominator that does\nnot rotate, so the ratio drifts as the two halves age apart, and two\nplayers standing in different rooms read different fleet CPU off one\nworld. `CustomersSummary`'s aggregates exist for the same reason.\n\nNAMEPLATE BASIS, matching `total_vcpu_milli`: wear scales storage IOPS\nonly, so there is no worn CPU ceiling to divide by.\n\n# `used_` AND `free_` ARE NOT COMPLEMENTS. THREE QUANTITIES, NOT TWO.\n\nThey sit side by side on this struct and read like a pair. They are not,\nand the arithmetic a reader would write if they believed the names is\nwrong with no failure to announce it:\n\n```text\ntotal - free  =  SUM over landing h of\n                   min(committed_millivcpu + service_reserved_millivcpu,\n                       eff_millivcpu)          <- COMMITTED ALLOCATION\nused          =  SUM over landing h of used_millivcpu_total\n                                             <- LIVE DEMAND\n```\n\n`Host::free_millivcpu` nets COMMITTED allocation and the service-plane\nreservation, with a per-host `saturating_sub`, so on an overcommitted\nhost `free` floors at 0 and `total - free` is the host's whole ceiling\nrather than what was committed on it.\n\n**THERE IS NO ORDERING INVARIANT AND `used <= total` IS FALSE.**\n`used_millivcpu_total` is demand and is deliberately NOT clamped to the\nceiling when a host has load (`traffic_sampling.rs`, the `load_demand\n== 0` arm clamps, the loaded arm does not): `actual > phys` is the\nDEFINITION of CPU contention, so a contended fleet legitimately reports\n`used_vcpu_milli > total_vcpu_milli` and a ratio above 1.0. Any code\nasserting or relying on the ordering is wrong about the domain, not\nabout the wire.\n\nSo: never write `total - used` and call it free, never write\n`used + free` and call it total. Held by\n`test_capacity_used_and_free_are_not_complements`.",
+          "description": "LIVE fleet CPU demand in millivcpu: the numerator of LOAD\n(`used_vcpu_milli / total_vcpu_milli`), unlike the COMMITTED\n`(total - free) / total`. Summed here, not client-side:\n`HostView::used_millivcpu` rotates one tick in `FAR_TELEMETRY_STRIDE` (64)\noutside `near_racks`, so a client sum mixes samples up to 16 SIMULATED\nMINUTES apart. NAMEPLATE BASIS. **`used_` AND `free_` ARE NOT\nCOMPLEMENTS**: `total - free` is COMMITTED ALLOCATION (per host\n`min(committed + service_reserved, eff)`, `free` floors at 0), `used` is\nLIVE DEMAND and is NOT clamped on a loaded host (`traffic_sampling.rs`):\n`used <= total` IS FALSE, since `actual > phys` IS CPU contention. Never\nwrite `total - used` as free. Held by\n`test_capacity_used_and_free_are_not_complements`.",
           "format": "int64",
           "minimum": 0,
           "type": "integer"
@@ -1536,7 +1536,7 @@
       "type": "object"
     },
     "CostBreakdownView": {
-      "description": "Lifetime spend ledger projected from `Engine::cost_breakdown`. All\nfields are running totals in dollars.\n\n# A purchase is not a cost, so this view describes TWO quantities\n\nThe asset ledger keeps capital purchases out of `Engine::total_cost`:\n`acquire_asset` books capex to `Engine::total_capex` plus an asset row and\nnever touches `total_cost`, and what a purchase contributes to the P&L is\nthe `CostKind::Depreciation` charged off that ledger every billing tick.\n\nSo \"a naive sum over these fields equals `topbar.total_cost_dollars`\" is\n**false.** The sum is `total_cost + total_capex - total_asset_disposal`. Which term a\nbucket lands in is decided once, in `CostBreakdown::split`, and the three\nresults ride this view as `total_recurring_dollars` /\n`total_capex_dollars` / `total_asset_disposal_dollars`. A UI that wants\n\"what have I spent operating the business\" reads `total_recurring_dollars`;\none that wants \"what have I sunk into hardware\" reads\n`total_capex_dollars`. Adding them together is a category error.\n\n**Backward-looking only.** What next month COSTS is `CostRatesView`, a\nseparate struct on purpose: a rate derived from accumulated spend drifts\ntick to tick even for a config constant such as facility rent.\n\nOne field per `CostBreakdown` bucket, no exceptions. `build_cost_breakdown`\ndestructures the engine struct exhaustively, so a new bucket is a compile\nerror until it lands here too.",
+      "description": "Lifetime spend ledger from `Engine::cost_breakdown`; running totals in\ndollars. **A purchase is not a cost, so this view describes TWO quantities**:\n`acquire_asset` books capex to `Engine::total_capex`, never `total_cost`, so\na naive sum does NOT equal `topbar.total_cost_dollars` (it is `total_cost +\ntotal_capex - total_asset_disposal`). `CostBreakdown::split` decides each\nbucket's term and the results ride as `total_recurring_dollars` /\n`total_capex_dollars` / `total_asset_disposal_dollars`; adding them is a\ncategory error. **Backward-looking only** (next month is `CostRatesView`). One\nfield per bucket: `build_cost_breakdown` destructures exhaustively.",
       "properties": {
         "appliance_capex_dollars": {
           "format": "double",
@@ -1723,7 +1723,7 @@
       "type": "object"
     },
     "CostRatesView": {
-      "description": "What the business costs to run for one more month, per category, at TODAY's\nstate. The forward-looking twin of `CostBreakdownView`.\n\nProjected straight from `Engine::monthly_cost_rates`, which prices one\nmonth's metered quantities through the same `rate_cost` the charge pass\nuses, so a rate here equals what the engine will actually bill, scalers\n(opex lever, macro power/egress events) included. The renderer does NO\ncost arithmetic of its own.\n\nThe `avg_*` fields are the exception, and are named to say so: those\ncategories are DISCRETE EVENTS with no rate (a penalty is not a monthly\nbill), so they carry a trailing average over `elapsed_months` instead.\nA UI that shows them must label them as estimates.",
+      "description": "What the business costs to run for one more month, per category, at TODAY's\nstate. The forward-looking twin of `CostBreakdownView`.\n\nProjected from `Engine::monthly_cost_rates`, which prices one month's metered\nquantities through the charge pass's `rate_cost`, so a rate equals what the\nengine will bill (opex lever and macro events included); the renderer does no\ncost arithmetic. The `avg_*` fields are DISCRETE EVENTS with no rate (a\npenalty is not a monthly bill) and carry a trailing average over\n`elapsed_months`; a UI must label them as estimates.",
       "properties": {
         "avg_churn_penalty_dollars": {
           "description": "Customer-drop penalties, averaged.",
@@ -1750,7 +1750,7 @@
           "type": "number"
         },
         "depreciation_dollars": {
-          "description": "What owning the fleet costs per month in straight-line decline:\n`CostKind::Depreciation` over the ledger's active capex.\n\n**Already inside the rates above and inside `total_dollars`.** The\nengine folds each asset class's depreciation into the running-cost\ncategory that already describes it (`depreciation_bucket`), so this is\nthe \"of which\" figure, not a thirteenth row. Sum it with the others and\nyou count hardware decline twice.\n\nIt ships because capex is not in `total_cost`: this is the ONLY number\nthat says buying a $25k rack of hosts has an ongoing price. A month in\nwhich the player buys nothing still carries it.",
+          "description": "What owning the fleet costs per month in straight-line decline:\n`CostKind::Depreciation` over the ledger's active capex.\n\n**Already inside the rates above and `total_dollars`**: the engine folds\neach asset class's depreciation into the category that describes it\n(`depreciation_bucket`), so this is an \"of which\" figure, not a\nthirteenth row; summing it counts decline twice. It ships because capex\nis not in `total_cost`: the ONLY number saying a $25k rack of hosts has an\nongoing price, carried even in a month the player buys nothing.",
           "format": "double",
           "type": "number"
         },
@@ -1832,7 +1832,7 @@
       "type": "object"
     },
     "CustomerDetailView": {
-      "description": "Everything about a tenant that only the OPEN tenant's console reads.\n\nThese fields are not on `CustomerView`'s per-tick row because each one has\nno fleet-wide reader at all, or its only reader is `customer_detail.gd` /\n`requirement_chips.gd`, both of which run for ONE tenant at a time, behind a\nsubscription that already exists.\n\n**The reason is bytes.** The wire encodes `WorldSnapshot` with\n`rmp_serde::to_vec_named`, so every field NAME is repeated on every one of\nthe roster's rows, and on a large roster the field names are the larger half\nof the cost. Withholding a nested struct costs ONE absent key, so the saving\nis the values AND their names.\n\n**What is NOT here, and why, because the reasons are the design.**\n`threat_exposure_weight` / `threat_targeted` stay on the row:\n`security_view.gd` `_paint_exposure` ranks and totals EVERY tenant, so a\ntop-N cannot serve it and withholding the field would delete the exposure\npanel. `availability_pct`, `p50/p99/p99_recent`, `rps` and `margin_dollars`\nstay: `_customer_detail_columns` appends them for the whole visible roster,\nand a per-tenant fetch would be N round trips at 4 Hz. `unit_count` /\n`max_units_on_host` stay: `services_view.gd` rolls them up fleet-wide.\n`archetype` stays because `_paint_header` runs on the WITHHELD path, so\nmoving it would blank the header subtitle for the tick or two a\nsubscription takes to land. `revenue_total_dollars`, `egress_gbps` and\n`ingress_gbps` live here, and their fleet lenses are served instead by the\nexact engine-built rankings on [`CustomersSummary`].",
+      "description": "Everything about a tenant that only the OPEN tenant's console reads.\n\nNot on `CustomerView`'s per-tick row: each field has no fleet-wide reader or\nonly `customer_detail.gd` / `requirement_chips.gd` (ONE tenant, behind a\nsubscription). **The reason is bytes**: `to_vec_named` repeats every field\nNAME on every roster row, so withholding a nested struct saves values AND\nnames. **What stays on the row is the design**: `threat_exposure_weight` /\n`threat_targeted` (`security_view.gd` ranks EVERY tenant), `availability_pct`,\n`p50/p99/p99_recent`, `rps`, `margin_dollars` (roster columns; otherwise N\nround trips at 4 Hz), `unit_count` / `max_units_on_host` (fleet roll-ups),\n`archetype` (`_paint_header` runs on the WITHHELD path). `revenue_total_dollars`,\n`egress_gbps` and `ingress_gbps` live here; fleet lenses use [`CustomersSummary`].",
       "properties": {
         "attack_class": {
           "description": "The attack class hitting this tenant (Flood / Connection flood / App flood\n/ Break-in attempts), empty when not under attack, for the pill caption.\nThe BOOL (`CustomerView::under_attack`) stays on the row; only the prose\nmoved.",
@@ -1989,7 +1989,7 @@
           "type": "number"
         },
         "serving_units": {
-          "description": "SERVING ON SURVIVORS: how many units answered for this tenant on the\nlast serving sweep, and how many of those were not carrying a full\nshare, a box that is down, uncorded or off the fabric, or one behind a\nfront door the fleet has started steering traffic away from.\n\nLosing a unit costs this tenant CAPACITY, not demand: the survivors pick\nits requests up, and while they have the headroom the tenant reads\nperfectly healthy on every other figure here. That is the intended\nbehaviour and it is also how a fleet ends up one failure from falling\nover with nothing on screen saying so. `serving_units_degraded > 0` is\nthe statement that somebody else is carrying this tenant's work.\n\nA RATIO, not a verdict: the client decides what to draw. Zero/zero is a\ntenant with no serving units this sweep, which is not the same as a\nhealthy one and must not render as \"fine\".\n\nMsgpack-only, `Default` on the capnp decode beside `contract_grain`.",
+          "description": "SERVING ON SURVIVORS: how many units answered for this tenant on the last\nserving sweep, and how many were not carrying a full share (a box that is\ndown, uncorded or off the fabric, or behind a front door the fleet is\nsteering traffic away from). Losing a unit costs CAPACITY, not demand:\nsurvivors absorb requests and the tenant reads healthy elsewhere, so a\nfleet can sit one failure from falling over with nothing on screen saying\nso; `serving_units_degraded > 0` says somebody else carries this tenant's\nwork. A RATIO, not a verdict: zero/zero is no serving units this sweep,\nwhich is not \"fine\". Msgpack-only, `Default` on the capnp decode beside\n`contract_grain`.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -2014,7 +2014,7 @@
           ]
         },
         "sla_period_availability_frac": {
-          "description": "SLA accrual, billing-period model: the availability\nfraction accrued THIS billing period (since\n`CustomerState::sla_period_start`), `1 - failed/total` over\n`sla_period_requests_{total, failed}`. Guards divide-by-zero: `1.0`\n(nothing to fault yet) when no requests have accrued this period.\nThis is the EXACT figure `Engine::settle_sla_period` compares against\n`SlaTier::availability_target()` at period close, distinct from\n`CustomerView::availability_pct` (the recovering rolling EWMA read for\nthe health headline, not what the bill is judged on). Surfaced so a\ncredit on the bill is explainable instead of appearing from nowhere\n(see `memory/billing_authority_design_2026_07_27.md`).",
+          "description": "SLA accrual, billing-period model: availability fraction accrued THIS\nperiod (since `CustomerState::sla_period_start`), `1 - failed/total` over\n`sla_period_requests_{total, failed}`; `1.0` when none accrued. The EXACT\nfigure `Engine::settle_sla_period` compares against\n`SlaTier::availability_target()`, distinct from the rolling EWMA\n`CustomerView::availability_pct`. Surfaced so a bill credit is explainable\n(`memory/billing_authority_design_2026_07_27.md`).",
           "format": "double",
           "type": "number"
         },
@@ -2204,7 +2204,7 @@
           "oneOf": [
             {
               "$ref": "#/components/schemas/CustomerDetailView",
-              "description": "**The drilldown half of a tenant.** The host withholds it from every\nsession that has not subscribed to this tenant (`Request::SubscribeCustomer`),\nunder the same gate as `services` and `service_margins`.\n\n`None` means withheld. An `Option` is used because a zeroed scalar cannot\nsay it was withheld: `margin_dollars: 0.0` is a legal margin and\n`requirements_unmet_mask: 0` means every requirement is met.\n`detail_omitted` covers `services` and `service_margins`, which are\n`Vec`s. One gate sets both, so `detail_omitted == detail.is_none()`.\n\n`CustomerDetail::All` populates it, which is what the HTTP API's\n`/api/v1/customers` route uses."
+              "description": "**The drilldown half of a tenant**, withheld from every session that has\nnot subscribed (`Request::SubscribeCustomer`) under the same gate as\n`services` and `service_margins`. `None` means withheld: a zeroed scalar\ncannot say so (`margin_dollars: 0.0` is a legal margin, and\n`requirements_unmet_mask: 0` means every requirement is met).\n`detail_omitted` covers the two `Vec`s, and one gate sets both.\n`CustomerDetail::All` populates it (the HTTP API's `/api/v1/customers`)."
             },
             {
               "type": "null"
@@ -2212,7 +2212,7 @@
           ]
         },
         "detail_omitted": {
-          "description": "`true` when `services`, `service_margins` and [`CustomerView::detail`]\nwere WITHHELD from this session rather than being genuinely empty.\n\nSame rule, and the same reason, as `ChannelView::is_preview`: a\nreader that infers \"this tenant has no services\" from an empty vector\ndraws an empty console for a tenant with a full estate, and the failure\nis silent. A customer really can have zero priced services, so the\nvector's emptiness cannot carry this.\n\n**It is not a second contract beside `detail`, it is the marker for the\ntwo `Vec`s that cannot carry their own.** One gate sets all three, so\n`detail_omitted == detail.is_none()` holds by construction and is\nLINTED (`customer_detail_is_the_same_gate_as_detail_omitted`). A new\nreader should test `detail`'s presence; this stays because it is a\npublished field with live readers.",
+          "description": "`true` when `services`, `service_margins` and [`CustomerView::detail`]\nwere WITHHELD from this session rather than being genuinely empty.\n\nAs `ChannelView::is_preview`: inferring \"no services\" from an empty\nvector draws an empty console for a tenant with a full estate (a customer\ncan really have zero priced services). **Not a second contract beside\n`detail`: the marker for the two `Vec`s that cannot carry their own.** One\ngate sets all three, so `detail_omitted == detail.is_none()` holds by\nconstruction and is LINTED\n(`customer_detail_is_the_same_gate_as_detail_omitted`). A new reader tests\n`detail`'s presence; this stays as a published field with live readers.",
           "type": "boolean"
         },
         "id": {
@@ -2258,7 +2258,7 @@
           ]
         },
         "p99_latency_ms": {
-          "description": "p99 request latency over the LONG window (`CustomerState::latency`,\n`tuning.latency_window_secs`: a rolling 5 game-minutes). REQUEST-WEIGHTED:\n99% of the tenant's requests in the window were faster\nthan this, and a failed request counts at the request timeout, so this\nreaches the timeout once more than 1% of the window's requests failed.\n(It was the worst ~10 of 1000 per-sweep samples, ~4 game-hours.) This is\nthe sticky headline figure, stickier than `p99_recent_ms` and never to be\nrelabelled \"now\". The SLA does NOT score it: it scores `p99_recent_ms`,\nand `CustomerDetailView::over_latency_budget` is that verdict.\n\n`None` while the tenant has no current latency: the window is empty, or\nno request has been sampled within `Engine::latency_live_horizon_ns`\n(one `tuning.incident_anomaly_dwell_secs`), so its samples are stale.",
+          "description": "p99 request latency over the LONG window (`CustomerState::latency`,\n`tuning.latency_window_secs`: a rolling 5 game-minutes), REQUEST-WEIGHTED:\n99% of the window's requests were faster, and a failed request counts at\nthe request timeout, so this reaches the timeout once more than 1% of\nthem failed. The sticky headline figure, never to be relabelled \"now\";\nthe SLA scores `p99_recent_ms` instead (`CustomerDetailView::\nover_latency_budget` is that verdict). `None` while the window is empty or\nno request was sampled within `Engine::latency_live_horizon_ns` (one\n`tuning.incident_anomaly_dwell_secs`), so its samples are stale.",
           "format": "double",
           "type": [
             "number",
@@ -2266,7 +2266,7 @@
           ]
         },
         "p99_recent_ms": {
-          "description": "p99 request latency over the SHORT window (`CustomerState::latency_recent`,\n`tuning.latency_recent_secs`: the last game-minute, request-weighted the\nsame way), cached by the engine once per metrics tick as\n`CustomerState::recent_p99_ms`, which is also what the incident anomaly\nmachine opens and recovers on and what SLA latency money accrues against.\n\nThis is the \"right now\" number; the long window above holds a spike for\nup to its 5 minutes after the tenant has recovered. Both ship so the\nreadout can be honest about which is which.\n\n`None` until the first metrics tick after load (`load_reported` clears\nthe cached value because it describes a window that no longer exists),\nand, like `p99_latency_ms`, while no request has been sampled within\n`Engine::latency_live_horizon_ns`. Whole milliseconds, the engine caches it as `u64` ms and re-deriving it\nhere would mean a clone+sort of the window per customer per snapshot.",
+          "description": "p99 request latency over the SHORT window (`CustomerState::latency_recent`,\n`tuning.latency_recent_secs`: the last game-minute, request-weighted),\ncached once per metrics tick as `CustomerState::recent_p99_ms`, which the\nincident anomaly machine opens and recovers on and SLA latency money\naccrues against. The \"right now\" number (the long window holds a spike up\nto 5 minutes after recovery); both ship so the readout is honest about\nwhich is which. `None` until the first metrics tick after load\n(`load_reported` clears the cached value) and, like `p99_latency_ms`,\nwhile no request was sampled within `Engine::latency_live_horizon_ns`.\nWhole milliseconds (re-deriving would clone+sort the window per customer\nper snapshot).",
           "format": "double",
           "type": [
             "number",
@@ -2313,7 +2313,7 @@
           "type": "array"
         },
         "services": {
-          "description": "Per-service demand-vs-fulfilment breakdown, one entry per service\nthis customer is contracted for. Makes the gap between what a customer\nasked for and what's actually live legible everywhere, instead of only\ninferable from a health percentage. Reads `Engine::service_probe` for\nstate/reason so this view never re-derives feasibility/placement math.\n\n**Populated only when this session asked for THIS customer's detail**\n(`Request::SubscribeCustomer`), or for any reader that did not ask at\nall, the HTTP API mirror, the TUI and tests all project at\n`CustomerDetail::All`. A game session carries it for the tenant whose\nconsole is open and nobody else. Read `detail_omitted`, never\n`services.is_empty()`, to tell \"not sent\" from \"has no services\".\n\nIt is the expensive half of the section: `services` plus\n`service_margins` is ~28% of the customers bytes, and the customers\nsection is 57.2% of a realistic baseline once the comms work landed.",
+          "description": "Per-service demand-vs-fulfilment breakdown, one entry per contracted\nservice, making the gap between what a customer asked for and what is live\nlegible. Reads `Engine::service_probe` for state/reason, so this view\nnever re-derives feasibility/placement math. **Populated only when this\nsession asked for THIS customer's detail** (`Request::SubscribeCustomer`)\nor for a reader that did not ask (HTTP API mirror, TUI, tests project at\n`CustomerDetail::All`). Read `detail_omitted`, never `services.is_empty()`,\nto tell \"not sent\" from \"has no services\". It is the expensive half:\n`services` plus `service_margins` is ~28% of the customers bytes, and\ncustomers are 57.2% of a realistic baseline.",
           "items": {
             "$ref": "#/components/schemas/ServiceDemandView"
           },
@@ -2326,7 +2326,7 @@
           "type": "integer"
         },
         "threat_exposure_weight": {
-          "description": "This tenant's contribution to the facility's AMBIENT exposure,\n`archetype.threat.exposure_weight`, straight through.\n\n**This is the number that answers \"why is recon so high\".** Ambient\nthreat is `floor + ln1p(Σ weight × fame)`, and\n`threat_exposure_and_scale`'s own doc calls that sum \"who, the\nroster\". A quiet tenant runs 0.1; a crypto exchange runs 2.0-3.0. It\nlets a player watching their intrusion budget go amber learn that the\ncause is who they have signed.\n\nThe BAND (\"quiet / notable / high profile\") is derived client-side by\none shared `OpsViewKit` call rather than shipped here: it is\npresentation, and a `Text` field on every customer row is real bytes on\na section that rides every delta.",
+          "description": "This tenant's contribution to the facility's AMBIENT exposure,\n`archetype.threat.exposure_weight`, straight through.\n\n**Answers \"why is recon so high\".** Ambient threat is `floor +\nln1p(Σ weight × fame)` (`threat_exposure_and_scale`: \"who, the roster\"). A\nquiet tenant runs 0.1, a crypto exchange 2.0-3.0, so a player watching\nthe intrusion budget go amber learns who caused it. The BAND (\"quiet /\nnotable / high profile\") is derived client-side by one shared `OpsViewKit`\ncall: a `Text` field on every customer row is bytes on a section riding\nevery delta.",
           "format": "double",
           "type": "number"
         },
@@ -2384,7 +2384,7 @@
           "description": "Per-filter counts mirroring the four customer-grid filter pill\nids in `ops_console_panel.gd` (`_CUST_FILTER_*`). Pre-computed so\nthe renderer's filter row fingerprint is the same single-pass\nread as the summary band."
         },
         "mean_availability_pct": {
-          "description": "Fleet mean tenant availability, PERCENT, folded over every tenant in\n`engine.customers`. `0.0` on an empty roster: ask `active > 0` rather\nthan reading `0.0` as an outage.\n\n**A WORLD TOTAL MUST NOT BE PARAMETERISED BY WHICH CONSOLE IS OPEN.**\n`availability_pct` sits on the customer TELEMETRY half, so\n`record_to_delta` rotates it at `FAR_CUSTOMER_STRIDE = 32` (~8 s) for\nevery tenant EXCEPT `DetailScope::customer_detail`'s open one, which is\nexempt and refreshes every tick. A client fold over those rows would\nmove when a tenant's console opens, so two sessions on the same world\nat the same tick would read different fleet numbers. The fold is\ntherefore engine-side: exactly one source. Anything the roster CAN fold\nat full freshness (`breached`, `service_kinds`) stays off this struct,\nand `the_summary_does_not_duplicate_anything_the_roster_can_\nstill_derive` holds that line.\n\n`f64` ON THE WIRE rather than the integer `mrr_total_cents` uses: this\nstruct already carries four `*_dollars` floats, the client's gate is\n`changed(\"customers_summary\")` rather than a value fingerprint, and\nmatching `CustomerView::availability_pct`'s own type and units avoids a\nconversion. **The ACCUMULATOR behind it is an integer**:\n`build_customers_summary` sums scaled `u64`s and divides once, because\nfloat addition is not associative and this section is\ncontent-addressed. Read that fold before changing either.",
+          "description": "Fleet mean tenant availability, PERCENT, over every tenant. `0.0` on an\nempty roster: ask `active > 0`. **A WORLD TOTAL MUST NOT BE PARAMETERISED\nBY WHICH CONSOLE IS OPEN**: `availability_pct` is on the customer\nTELEMETRY half, rotated at `FAR_CUSTOMER_STRIDE = 32` (~8 s) except for\n`DetailScope::customer_detail`'s open tenant, so a client fold would move\nwhen a console opens. The fold is engine-side; what the roster CAN fold\nfresh (`breached`, `service_kinds`) stays off this struct\n(`the_summary_does_not_duplicate_anything_the_roster_can_still_derive`).\n**The ACCUMULATOR is an integer** (`build_customers_summary` sums scaled\n`u64`s and divides once: float addition is not associative and the\nsection is content-addressed).",
           "format": "double",
           "type": "number"
         },
@@ -2405,14 +2405,14 @@
           "type": "integer"
         },
         "service_last_hour": {
-          "description": "Per-service last-hour revenue, one row per service kind the fleet\nactually buys. Folded over every tenant at full freshness, for the same\nreason as `mean_availability_pct`: `revenue_last_hour_dollars` is on\nthe customer telemetry half, so a client-side split would be a world\ntotal the open console moves.\n\nA `Vec` keyed by `ServiceConfig::kind_label` rather than one named\nfield per kind, so a new service kind adds a row and no field.\n\n**The split is even.** The engine keeps no per-service revenue rate\n(`RevenueBreakdownView` holds lifetime dollars and `service_margins`\nholds margin), so a tenant's last-hour revenue is divided evenly across\nthe services they buy.",
+          "description": "Per-service last-hour revenue, one row per service kind the fleet buys,\nfolded over every tenant at full freshness for the reason of\n`mean_availability_pct` (`revenue_last_hour_dollars` is on the telemetry\nhalf). A `Vec` keyed by `ServiceConfig::kind_label`, so a new service kind\nadds a row, not a field. **The split is even**: the engine keeps no\nper-service revenue rate, so a tenant's last-hour revenue is divided evenly\nacross the services they buy.",
           "items": {
             "$ref": "#/components/schemas/ServiceRevenueRateView"
           },
           "type": "array"
         },
         "top_revenue_lifetime": {
-          "description": "Tenants ranked by LIFETIME revenue, richest first, capped at\n`TOP_REVENUE_K`. `revenue_total_dollars` lives on\n[`CustomerDetailView`] and reaches no session that has not subscribed,\nso the client cannot rank the roster itself.\n\n**Aggregate exactly what the row does not carry, and nothing else.**\n`customers_view.gd` states the counter-rule: \"a count that is just a\nlist's length comes from that list, always\", because a summary and an\narray that could disagree eventually do. This ranking cannot be derived\nclient-side, so it is not a second source of truth; the breach count\nand the availability mean `home_area.gd` folds from rows it holds are\ndeliberately NOT here.\n\nEXACT, never sampled: folded once over `engine.customers.values()` in\n`build_customers_summary`, in CENTS for the same integer-fingerprint\nreason as `mrr_total_cents`, with **ties broken by ascending id** so the\norder does not depend on hash-map iteration.",
+          "description": "Tenants ranked by LIFETIME revenue, richest first, capped at\n`TOP_REVENUE_K`. `revenue_total_dollars` lives on\n[`CustomerDetailView`] and reaches no unsubscribed session, so the client\ncannot rank the roster itself. **Aggregate exactly what the row does not\ncarry** (`customers_view.gd`: \"a count that is just a list's length comes\nfrom that list\"); the breach count and availability mean `home_area.gd`\nfolds from held rows are deliberately NOT here. EXACT, never sampled:\nfolded once in `build_customers_summary` in CENTS (as `mrr_total_cents`),\n**ties broken by ascending id** so order ignores hash-map iteration.",
           "items": {
             "$ref": "#/components/schemas/CustomerRankView"
           },
@@ -2500,7 +2500,7 @@
           "type": "boolean"
         },
         "held_by": {
-          "description": "MULTIPLAYER, which player is carrying this box. Meaningless unless\n`held` is true. The wire face of `PendingDelivery.held_by`.\n\nThe claim itself has existed engine-side since the co-op carry work\n(`claim_delivery` / `delivery_spendable_by`), but it never reached the\nwire, so it prevented corruption without preventing the BAD EXPERIENCE\nit was written for: the other player's client kept drawing the box\nsitting in the staging zone, because the only thing it could hide was\nthe box THIS client had picked up. They walked over, pressed E, and got\na bare \"already carried\" refusal about something their screen said was\nthere. The renderer had no way to know better.\n\nMirrors `CarriedItemView.owner`, which does the same job for entities.\nSession state, not world state: `load_reported` clears the claim, so\nthis is always `0` on the first snapshot after a load.",
+          "description": "MULTIPLAYER, which player is carrying this box. Meaningless unless\n`held` is true. The wire face of `PendingDelivery.held_by`.\n\nThe engine-side claim (`claim_delivery` / `delivery_spendable_by`) rides\nthe wire so the OTHER player's client hides a box the first client\ncarries; without it a player walks over, presses E, and gets a bare\n\"already carried\" refusal about a box their screen still draws in the\nstaging zone. Mirrors `CarriedItemView.owner` for entities. Session state,\nnot world state: `load_reported` clears the claim, so this is `0` on the\nfirst snapshot after a load.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -2539,7 +2539,7 @@
           "type": "integer"
         },
         "zone_pos": {
-          "description": "Where the shipping-pallet packer put this box, in the delivery zone's\nLOCAL space. `y` is the carton's BASE, not its centre, same\nconvention as `DeckPlacementView::pos`. All zeros when the box is not\non the pallet (carried, on the floor, or aboard a hauler).\n\nThe pallet packs through the same `sim_core::hauler::pack_deck` the\nhauler decks use, so there is one stacking algorithm in the project\nand the staging zone cannot disagree with the robot. The client does\nnot lay the zone out itself: a fixed grid with a constant layer step\nfloats short cartons and overlaps wide ones.",
+          "description": "Where the shipping-pallet packer put this box, in the delivery zone's\nLOCAL space. `y` is the carton's BASE, not its centre, same\nconvention as `DeckPlacementView::pos`. All zeros when the box is not\non the pallet (carried, on the floor, or aboard a hauler).\n\nThe pallet packs through the same `sim_core::hauler::pack_deck` as the\nhauler decks, so the staging zone cannot disagree with the robot. The\nclient does not lay the zone out itself (a fixed grid with a constant\nlayer step floats short cartons and overlaps wide ones).",
           "items": {
             "format": "float",
             "type": "number"
@@ -2600,7 +2600,7 @@
       "type": "object"
     },
     "DeviceTransitView": {
-      "description": "Forwarding-derived per-device VNI transit, the REAL set of subnets (L2VNIs)\nwhose traffic transits a given forwarding device (switch / gateway /\nappliance), so the switch/gateway/appliance consoles and the netview can show\n\"carrying {service} for {tenant}\" from the actual forwarding path instead of\nthe first-hop guess.\n\nBuilt in the projection from the SHARED forwarding graph\n(`Engine::host_forwarding_device_path`): for every host carrying a subnet\n(the inverse of `SubnetView.carrier_host_ids`), the ordered forwarding\ndevices on its path to the demarc each take that host's subnet ids; unioned\nacross hosts → this per-device set. `subnet_ids` (not parallel vrf/service\nvecs) so each id joins back to its `SubnetView` for BOTH the service class\nAND the tenant/VRF, preserving the pairing a flat pair of vecs would lose.\n\nMsgpack keyframe-only (like `subnets` / `reservations` / `segments`), off\nthe per-tick capnp delta, no per-tick cost. `device_kind` is a plain string\n(\"switch\" / \"gateway\" / \"appliance\"), so no new wire enum. Empty until any\nsubnet is minted AND a carrier host's path resolves.",
+      "description": "Forwarding-derived per-device VNI transit: the REAL set of subnets (L2VNIs)\nwhose traffic transits a switch / gateway / appliance, so consoles and the\nnetview show \"carrying {service} for {tenant}\" from the actual forwarding\npath rather than the first-hop guess. Built from the SHARED forwarding graph\n(`Engine::host_forwarding_device_path`): each device on a carrier host's path\nto the demarc takes that host's subnet ids, unioned across hosts.\n`subnet_ids` (not parallel vrf/service vecs) each join back to a `SubnetView`\nfor BOTH service class AND tenant/VRF. Msgpack keyframe-only (like `subnets`\n/ `reservations` / `segments`). `device_kind` is a plain string, no new wire\nenum. Empty until a subnet is minted AND a carrier host's path resolves.",
       "properties": {
         "device_id": {
           "description": "Id of the device within its family (`SwitchId` / `GatewayId` /\n`ApplianceId`, unique only together with `device_kind`).",
@@ -2981,7 +2981,7 @@
       "type": "object"
     },
     "FunctionPoolView": {
-      "description": "The Functions warm pool, on the wire (`sim_core::pool::Fleet`).\n\nThe fleet has exactly one pool, so this is a keyframe-only section and not a\nper-entity list. It holds scalars and a bounded per-tenant roster, with no\ntime series.\n\nIt carries the state behind the Functions saturation reason\n(`ProbeReason::FunctionPoolSaturated`), failure term\n(`FailureTerm::FunctionsSaturated`) and latency term\n(`LatencyTerm::ColdStart`), so a reader can tell why requests queue.\n\nRead it as three questions:\n  * *Is work backing up?* `queue_depth` (requests the last sweep turned\n    away) and `oldest_queued_wait_ms` (the cold start a served request\n    waited out).\n  * *Can the pool take another request without paying a cold start?*\n    `free_slots` out of `slot_capacity`.\n  * *If it has to boot, is there room?* `reserved_*` against `ceiling_*`.",
+      "description": "The Functions warm pool, on the wire (`sim_core::pool::Fleet`).\n\nOne pool per fleet, so a keyframe-only section of scalars and a bounded\nper-tenant roster (no time series). It carries the state behind\n`ProbeReason::FunctionPoolSaturated`, `FailureTerm::FunctionsSaturated` and\n`LatencyTerm::ColdStart`. Three questions: *is work backing up?*\n`queue_depth` (requests the last sweep turned away) and\n`oldest_queued_wait_ms`; *can it take a request without a cold start?*\n`free_slots` of `slot_capacity`; *if it must boot, is there room?*\n`reserved_*` against `ceiling_*`.",
       "properties": {
         "booting_instances": {
           "description": "Subset of `instances` still inside their cold start (`ready_at > now`),\ni.e. holding memory but not yet able to take new work.",
@@ -3177,7 +3177,7 @@
           "type": "number"
         },
         "addon_throttled": {
-          "description": "A gateway has NO deep-inspection engine. These three fields describe the\ngateway's FORWARDING ceiling being reduced by the security add-ons fitted\nto it, and nothing more. An add-on riding a router costs the router's ASIC\nheadroom; that penalty is a throttle on forwarding, not an inspection\nthroughput rating. Only a dedicated appliance has a real inspection plane\n(`ApplianceView::inspection_*`), and a gateway must never read as capable\nas one.\n\nTrue when this gateway has a DPI add-on fitted (Σ deep-inspection\n`inspection_capacity_gbps` > 0), i.e. something on the router is actually\ncosting it forwarding headroom.\n\nNOT \"some fitted add-on carries a `gateway_throttle`\". The stateful\nfirewall add-on carries one but does no per-packet DPI, so the engine\ncharges it nothing; a firewall-only gateway reports `false` and keeps its\nfull rated ceiling below.",
+          "description": "A gateway has NO deep-inspection engine. These three fields describe its\nFORWARDING ceiling reduced by fitted security add-ons (a throttle on ASIC\nheadroom, not an inspection rating; only an appliance has an inspection\nplane, `ApplianceView::inspection_*`). True when a DPI add-on is fitted\n(Σ deep-inspection `inspection_capacity_gbps` > 0). NOT \"some add-on\ncarries a `gateway_throttle`\": the stateful firewall carries one but does\nno per-packet DPI, so a firewall-only gateway reports `false` and keeps\nits full rated ceiling below.",
           "type": "boolean"
         },
         "az_id": {
@@ -3636,7 +3636,7 @@
           "type": "integer"
         },
         "carried_by": {
-          "description": "Whose hands, as a seat id, or 0 when nobody is holding it.\n\nREAD IT WITH `inv_status`, never alone: 0 means \"not carried\" only\nbecause the pair is read together. Its job is to make\n`Carried { player }` expressible on the entity's OWN row, so a renderer\ncan resolve where a device is, rack, hands, floor, from one field set\nthat rides the normal per-tick path.\n\nThe separate `carried_items` section is keyframe-only, content-hashed,\nand emitted exactly once when it empties; a client that missed that\nsingle frame would believe it still held a racked device, so this row\nis the authority for the local player.\n\nEXISTENCE AND LOCATION ARE NOT SCOPABLE. This field is top-level and\nalways present; it must never move behind a detail/LoD gate, or a\ndevice whose detail you are not owed renders in the wrong place, or\nnowhere.",
+          "description": "Whose hands, as a seat id, or 0 when nobody is holding it.\n\nREAD IT WITH `inv_status`, never alone (0 means \"not carried\" only as a\npair). It makes `Carried { player }` expressible on the entity's OWN row,\nso a renderer resolves rack, hands or floor from one per-tick field set.\nThe separate `carried_items` section is keyframe-only and emitted exactly\nonce when it empties (a client missing that frame would believe it still\nheld a racked device), so this row is the authority for the local player.\nEXISTENCE AND LOCATION ARE NOT SCOPABLE: never move this behind a\ndetail/LoD gate, or a device renders in the wrong place, or nowhere.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3656,7 +3656,7 @@
           "type": "number"
         },
         "effective_nic_gbps": {
-          "description": "The line rate this host can ACTUALLY push (Gbps): the LAG\naggregate when its NICs are bonded, else the forwarding link's\nnegotiated rate, 0 when it is wired but no link is live, and the SKU\nnameplate when unwired. Wired is a data cable seated on one of its NICs,\nso a lead into a patch panel with a dark far face reads 0. Same figure\nand same meaning as `HostConsoleSnapshot::effective_nic_gbps` (the\nfocused-host twin), folded here so a fleet-wide reader (the Network\npage's busiest-hosts ranking) has a real per-host denominator.\n\nAlways known, as of the last sweep: 0 means no live link and nothing\nelse. A host cabled or unplugged since then ships its old rate until the\nnext sweep. A CLIENT MUST NEVER DIVIDE BY THIS RAW.",
+          "description": "The line rate this host can ACTUALLY push (Gbps): the LAG aggregate when\nbonded, else the forwarding link's negotiated rate, 0 when wired but no\nlink is live (a lead into a patch panel with a dark far face), and the SKU\nnameplate when unwired. Same meaning as\n`HostConsoleSnapshot::effective_nic_gbps`, folded here so the Network\npage's busiest-hosts ranking has a per-host denominator. Known as of the\nlast sweep: 0 means no live link and nothing else, and a host cabled since\nships its old rate until the next sweep. A CLIENT MUST NEVER DIVIDE BY\nTHIS RAW.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -3707,7 +3707,7 @@
           "type": "number"
         },
         "inv_status": {
-          "description": "WHERE THIS DEVICE IS: `\"Mounted\"`, `\"Carried\"` or `\"Loose\"`. The\ncanonical `inv_status` doc; every other view's points here.\n\nTHIS FIELD IS THE LOCATION, and rendering is a total function of it.\n`rack_id` / `start_u` are NOT location: a device keeps them as a\nhistorical hint after it leaves a rack, so a renderer that reads them\nalone keeps drawing a machine that is in somebody's hands. Read this\nfirst, and pair it with `carried_by`, 0 means \"nobody\" only because the\ntwo are read together, since 0 is also a valid seat.\n\nA `Loose` device's POSITION is not here: it rides `loose_items`.\nLocation comes from this field, position from there, and a\n`loose_items` row is only honoured when the two agree; see\n`IpcClient.loose_items_confirmed`.",
+          "description": "WHERE THIS DEVICE IS: `\"Mounted\"`, `\"Carried\"` or `\"Loose\"`. The\ncanonical `inv_status` doc; every other view's points here.\n\nTHIS FIELD IS THE LOCATION; rendering is a total function of it.\n`rack_id` / `start_u` are a historical hint after a device leaves a rack,\nso a renderer reading them alone keeps drawing a machine that is in\nsomebody's hands. Pair it with `carried_by` (0 is also a valid seat). A\n`Loose` device's POSITION rides `loose_items`, honoured only when the two\nagree (`IpcClient.loose_items_confirmed`).",
           "type": "string"
         },
         "iops_actual": {
@@ -3738,6 +3738,10 @@
         },
         "locating": {
           "description": "The locator light is lit (`SetDeviceLocate`): the power lamp blinks so a\nplayer can walk to this server. Never saved.",
+          "type": "boolean"
+        },
+        "maintenance": {
+          "description": "In maintenance mode: cordoned (no new work lands) and draining. The\nHosts page and the console read Maintenance, and the host's locator\nlamp burns amber while it is set. The same fact as\n`HostConsoleSnapshot::maintenance`.",
           "type": "boolean"
         },
         "mem_requested_pct": {
@@ -3815,7 +3819,7 @@
           "type": "integer"
         },
         "ports": {
-          "description": "Per-NIC readouts, same content as `RackInspectSnapshot`'s host\noccupant ports, so the workbench inspector can show speed / state /\nactivity per NIC. Populated for every host this session is scoped for;\n`apply_port_detail` withholds it for the rest.\n\nSCOPABLE DETAIL.\n`None` = \"this session was not sent this device's ports\", NOT \"this\ndevice has none\": a portless device is a real state and it says\n`Some([])`. The two must stay distinguishable, or truncation reads as\ndeletion. The client's marker is key\nPRESENCE (`view.has(\"ports\")`, `netview_canvas._port_summary_for`), which\nis why this is `skip_serializing_if` rather than an empty vec, and why\n`HostViewCp` carries a companion `portsPresent` bool, capnp decodes an\nunset list as an EMPTY list and would otherwise erase the distinction at\nthe encoding layer.\n\n`link_count` / `link_capacity_gbps` / `link_mixed` below are ALWAYS populated\nfrom this same array, so every fleet-wide reader keeps a true answer\nwhen the array itself is withheld.\n\nWithheld only by `ViewportFilter::DetailBounded` (`apply_port_detail`).",
+          "description": "Per-NIC readouts (speed / state / activity), as `RackInspectSnapshot`'s\nhost occupant ports, for every host this session is scoped for;\n`apply_port_detail` withholds it for the rest. SCOPABLE DETAIL: `None` =\n\"not sent\", NOT \"none\" (a portless device says `Some([])`), or truncation\nreads as deletion. The client's marker is key PRESENCE\n(`view.has(\"ports\")`), hence `skip_serializing_if` and `HostViewCp`'s\ncompanion `portsPresent` bool (capnp decodes an unset list as EMPTY).\n`link_count` / `link_capacity_gbps` / `link_mixed` below are ALWAYS\npopulated from this array. Withheld only by\n`ViewportFilter::DetailBounded`.",
           "items": {
             "$ref": "#/components/schemas/PortView"
           },
@@ -5424,7 +5428,7 @@
           "type": "integer"
         },
         "candidates": {
-          "description": "How many hosts were still in the running when a CAPACITY gate bound,\nthe field that survived admission, homing, cordon, arch/accel and the\nresidency pins and actually reached the fit check.\n\n**`considered - candidates` is the confinement signal.** \"The roomiest\nserver has 2 GB\" is true and useless when the tenant may only use 3 of\n40 machines: the player looks at an idle 200 GB box and concludes the\ngame is broken, and \"buy another host\" is the wrong remedy anyway. The\ntwo counts let the client pick between that sentence and \"widen the\nsegment, or add a host to it\", which is why both ship rather than one.\n\nOnly `placement_resource` defines it (`Binding::Resource.candidates`);\nevery other gate reports the count it narrowed to in `available`, so\nthis is 0 there.",
+          "description": "How many hosts survived admission, homing, cordon, arch/accel and the\nresidency pins and reached the fit check when a CAPACITY gate bound.\n**`considered - candidates` is the confinement signal**: \"the roomiest\nserver has 2 GB\" is useless when the tenant may only use 3 of 40 machines\n(the player sees an idle 200 GB box and concludes the game is broken), so\nboth counts ship and the client picks between that sentence and \"widen the\nsegment, or add a host to it\". Only `placement_resource` defines it\n(`Binding::Resource.candidates`); other gates report their narrowed count\nin `available`, so this is 0 there.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -5484,7 +5488,7 @@
       "type": "object"
     },
     "PortAnchorView": {
-      "description": "WHICH FAMILY of physical anchor on a device's baked model a cable endpoint\nlands on. Paired with `anchor_ordinal` (the 0-based position WITHIN that\nfamily) it is the endpoint's render identity, resolved ONCE by the\nprojection, which is the only side that knows the port layout.\n\n**This exists because `port` is not an anchor name.** A device's `ports` is\nONE index space holding several physically unrelated bands: a host runs\nbuilt-in NICs, then PSU inlets, then module NICs; a switch runs data ports,\nthen inlets, then the MLAG keepalive jack, then stacking jacks; a patch\npanel runs its front couplers then its rear terminations. `Port_<index + 1>`\nis therefore only ACCIDENTALLY the right anchor, for the first band, and\nsilently wrong past it, engine index 6 on a 4-NIC/2-PSU host is not \"the\n7th NIC\", it is \"the first module NIC\", which lives on the MODULE's own\ncage anchor.\n\nThe offset between the two is NOT a constant to subtract: it is \"how many\nnon-NIC ports precede this one\", which differs per SKU (one PSU or two,\nmodules fitted or not). So it is resolved server-side against the device's\nown SKU and named here, rather than re-derived by the renderer.\n\n**Rides the ENDPOINT, not `PortView`.** `ports` is scopable detail\n(`ViewportFilter::DetailBounded`) and is withheld from any device outside\nthe player's detail radius, while a cable is visible if EITHER end is,\nso identity carried on a port would vanish for exactly the far-end device\nwhose anchor still has to resolve.",
+      "description": "WHICH FAMILY of physical anchor on a device's baked model a cable endpoint\nlands on; with `anchor_ordinal` (0-based within the family) it is the\nendpoint's render identity, resolved ONCE by the projection (the only side\nthat knows the port layout). **`port` is not an anchor name**: `ports` is ONE\nindex space of unrelated bands (host: NICs, PSU inlets, module NICs; switch:\ndata, inlets, MLAG keepalive, stacking; patch panel: front couplers, rear\nterminations), so `Port_<index + 1>` is right only for the first band. The\noffset differs per SKU, so it is resolved server-side. **Rides the\nENDPOINT, not `PortView`**: `ports` is withheld outside the detail radius\n(`ViewportFilter::DetailBounded`) while a cable is visible if EITHER end is.",
       "enum": [
         "Chassis",
         "Module",
@@ -5610,11 +5614,11 @@
       "description": "Per-physical-port readout. `peer` is the *other end* of the cable on this\nport, None when the port is dark. The renderer uses `peer` to draw the\nport label tooltip (\"→ Switch S2 port 17\") without needing the cable list.",
       "properties": {
         "active": {
-          "description": "LINK TRUTH, the one rule every port surface reads\n(`PortLookup::port_link_active`, sim-project). True exactly when `state`\nis `\"Up\"`: the engine holds the port up (a cable seated, both ends\npowered, the card and the panel run complete, not Errored, Blocked or\nDisabled) AND both ends are live now. A breakout trunk stays active\nwhile one leg is live, EXCEPT when a leg's cable fails: the failure\nparks the whole trunk port `Errored` until it is repaired, the other\nlegs live or not. A gateway port on a carrier handoff with no internet\nline, and a patch-panel jack, are never active.\n\nNOT a traffic flag: it reads no throughput (`activity` is the band).\n\nClassified `Immediate` for the same reason `state` is: every input is\nin the port signature or behind a discrete site.",
+          "description": "LINK TRUTH, the one rule every port surface reads\n(`PortLookup::port_link_active`, sim-project). True exactly when `state`\nis `\"Up\"`: the engine holds the port up (cable seated, both ends powered,\nthe card and panel run complete, not Errored, Blocked or Disabled) AND\nboth ends are live. A breakout trunk stays active while one leg is live,\nEXCEPT a failed leg cable parks the whole trunk `Errored` until repaired.\nA gateway port on a carrier handoff with no internet line, and a\npatch-panel jack, are never active. NOT a traffic flag (`activity` is the\nband). `Immediate` as `state` is: every input is in the port signature or\nbehind a discrete site.",
           "type": "boolean"
         },
         "activity": {
-          "description": "Coarse activity band: 0 idle, 1 light, 2 busy. A port LED needs only the\nband, and the client animates the flash. Plugging or unplugging a cable\nships the full view, so the band changes on the tick it happens. Exact\ntx/rx rates would be unreadable at LED precision and cost bytes on every\nport.\n\nThe per-tick rate is on `PortFlowView`, merged by port index. An open\nconsole and the port tooltip read it there.\n\nThe engine owns the band thresholds, with hysteresis on the busy edge so\na rate parked on the boundary does not flip the band every tick.\n\nThe band is not part of `Port::structure_hash`, so a traffic change does\nnot count as a structural change.",
+          "description": "Coarse activity band: 0 idle, 1 light, 2 busy. A port LED needs only the\nband (the client animates the flash); plugging or unplugging ships the\nfull view, so it changes on the tick it happens. The per-tick rate is on\n`PortFlowView`, merged by port index, for an open console and the port\ntooltip. The engine owns the thresholds, with hysteresis on the busy edge\nso a rate on the boundary does not flip every tick. The band is not part\nof `Port::structure_hash`, so traffic is not a structural change.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -5630,7 +5634,7 @@
           "type": "integer"
         },
         "breakout_used_gbps": {
-          "description": "Breakout trunk pool, when this QSFP cage has been subdivided into\nlower-speed legs (see `sim_core::breakout`). `breakout_capacity_gbps`\nis > 0 ONLY while this port is an ACTIVE breakout trunk (it's the\npool size, e.g. 100 for a QSFP28 handing out 4×25 G); `used_gbps` is\nthe Gbps already committed to legs and `leg_count` how many legs are\nseated. All three are 0 for an ordinary port, including a plain\nQSFP cage with no legs yet.\n\nThis is the ONLY signal that lets the client tell a partially-used\nbreakout trunk apart from an empty port: both leave `cable_id ==\nNone` (the trunk's occupancy lives in the pool, not a single cable),\nso without this a trunk with 1 of 4 lanes used reads as \"empty\" and\nthe player gets no cue that it can still take more legs.",
+          "description": "Breakout trunk pool, when this QSFP cage is subdivided into lower-speed\nlegs (`sim_core::breakout`). `breakout_capacity_gbps` is > 0 ONLY while\nthis port is an ACTIVE breakout trunk (the pool size, e.g. 100 for a\nQSFP28 handing out 4×25 G); `used_gbps` is the Gbps committed to legs and\n`leg_count` the legs seated. All three are 0 for an ordinary port,\nincluding a plain QSFP cage with no legs yet. This is the ONLY signal\nthat tells a partially-used trunk from an empty port (both leave\n`cable_id == None`), so a trunk with 1 of 4 lanes used would otherwise\nread \"empty\".",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -5946,7 +5950,7 @@
           "type": "boolean"
         },
         "fit_recommendation": {
-          "description": "Engine-classified one-liner for the card as a `label-fit-*` message key,\nresolved with [`Self::fit_recommendation_args`] by the client; the HTTP\nAPI serves the English sentence in its place. `label-fit-comfortable` /\n`label-fit-tight` / `label-fit-oversubscribed` / `label-fit-over-capacity` /\n`label-fit-needs-gpu` / `label-fit-needs-disk` / `label-fit-no-vm-load`, or the first\nblocker: a refusal (`label-fit-needs-*`, `label-fit-open-second-zone`,\n`label-fit-region-not-operating`, `label-fit-offering-locked`), an architecture no\nhost runs (`label-fit-arch-not-owned`, `label-fit-arch-not-in-segment`), storage\n(`label-fit-out-of-storage`), too few fault domains for a bucket's copies\n(`label-fit-too-few-domains`) or too little room to spread it\n(`label-fit-spread-short`).",
+          "description": "Engine-classified one-liner for the card as a `label-fit-*` message key,\nresolved with [`Self::fit_recommendation_args`] by the client (the HTTP API\nserves the English sentence). `label-fit-comfortable` / `-tight` /\n`-oversubscribed` / `-over-capacity` / `-needs-gpu` / `-needs-disk` /\n`-no-vm-load`, or the first blocker: a refusal (`-needs-*`,\n`-open-second-zone`, `-region-not-operating`, `-offering-locked`), an\narchitecture no host runs (`-arch-not-owned`, `-arch-not-in-segment`),\nall-reserved servers (`-reserved-arch`, `-reserved-accelerator`), storage\n(`-out-of-storage`), too few fault domains for a bucket's copies\n(`-too-few-domains`) or too little room to spread it (`-spread-short`).",
           "type": "string"
         },
         "fit_recommendation_args": {
@@ -6548,7 +6552,7 @@
       "type": "object"
     },
     "ReservationView": {
-      "description": "A host RESERVATION, a distinct `Admit` filter (scope × service) currently in\nuse, plus the host ids carrying it. Drives the fleet-by-job / homing\n\"Machines\" axis: which machines are reserved for which scope×service. Open\nhosts (`admit == None`) are NOT reservations and never appear here.\n\nEnum-ish fields are encoded as strings (StrField), so this introduces NO new\nwire enum. `scope_kind` is one of \"any\" | \"default\" | \"vrf\" | \"tier\";\n`scope_id` is the VRF id when `scope_kind == \"vrf\"` (else 0); `scope_tier`\nis the SLA tier tag when `scope_kind == \"tier\"` (else \"\"); `service` is\n\"any\" or the `ServiceClass` tag (\"vm\"/\"db\"/\"obj\"/\"fn\"/\"k8s\"/\"cdn\"/\"lb\").\n\n`WorldSnapshot.reservations` carries these on the msgpack keyframe only\n(like `subnets` / `segments`), no per-tick capnp cost.",
+      "description": "A host RESERVATION: a distinct `Admit` filter (scope × service) in use, plus\nthe host ids carrying it, driving the fleet-by-job \"Machines\" axis. Open hosts\n(`admit == None`) never appear. Enum-ish fields are strings (StrField), so no\nnew wire enum: `scope_kind` \"any\" | \"default\" | \"vrf\" | \"tier\"; `scope_id`\nthe VRF id when \"vrf\" (else 0); `scope_tier` the SLA tier tag when \"tier\"\n(else \"\"); `service` \"any\" or a `ServiceClass` tag\n(\"vm\"/\"db\"/\"obj\"/\"fn\"/\"k8s\"/\"cdn\"/\"lb\"). `WorldSnapshot.reservations` rides\nthe msgpack keyframe only (like `subnets` / `segments`).",
       "properties": {
         "host_count": {
           "description": "Count of hosts carrying this filter (`host_ids.len()`).",
@@ -7022,7 +7026,7 @@
           "type": "integer"
         },
         "replicas_held": {
-          "description": "Redundant copies the fleet ACTUALLY holds. 0 when `replication_tag` is\nempty.\n\nThis is a SEPARATE pair from `provisioned_count`/`requested_count` on\npurpose. Those are the LIVENESS reading, and for object storage they are\nbinary by design (`Engine::data_plane_counts` carves the class out, with\nthe reasoning, so that a serving-but-under-replicated bucket cannot route\ninto `service_shortfall_reason` and raise a second incident telling the\nplayer to add compute). Overloading them for this one class would give\none field two meanings depending on `class_tag`, the exact defect family\n`reason_tag` exists to kill, and would silently change what every\nexisting consumer of the liveness pair reads.\n\nByte-identical to the numerator `Engine::object_store_replication`\ncomputes and `note_object_store_replication` opens the typed\n`ObjectStoreUnderReplicated` incident with, so the customer page and the\nincident cannot quote different counts for one bucket.",
+          "description": "Redundant copies the fleet ACTUALLY holds (0 when `replication_tag` is\nempty). A SEPARATE pair from `provisioned_count`/`requested_count` on purpose:\nthose are the LIVENESS reading, binary by design for object storage\n(`Engine::data_plane_counts` carves the class out so a serving-but-\nunder-replicated bucket cannot reach `service_shortfall_reason` and raise\na second incident telling the player to add compute). Overloading them\nwould give one field two meanings by `class_tag`, the defect family\n`reason_tag` exists to kill. Byte-identical to the numerator of\n`Engine::object_store_replication`, which opens the typed\n`ObjectStoreUnderReplicated` incident, so the page and the incident cannot\nquote different counts.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -7622,7 +7626,7 @@
           "type": "integer"
         },
         "routes_via": {
-          "description": "How this subnet's cross-subnet (east-west) traffic is ROUTED out of its\nL2VNI, the first-hop router serving its carrier hosts (`Engine::\nfirst_hop_router` on the lowest-id carrier). One of:\n  * `\"switch\"`, a distributed anycast L3 leaf routes it LOCALLY (resilient:\n    survives an edge-gateway death);\n  * `\"gateway\"`, CENTRALIZED at the edge gateway (a pure-L2 fabric hairpins\n    cross-subnet traffic up to it, so a non-HA gateway is the SPOF for the\n    tenant's tier-to-tier traffic);\n  * `\"\"`, no live L3 router on the path (cross-subnet traffic is\n    PARTITIONED), or a logical-only subnet with no carrier hosts yet.\nLets the segments/isolation lens show a tenant WHERE their tiers route and\nflag the pure-L2 cross-subnet SPOF proactively, not just via the\n`InterSubnetPartition` incident once it breaks.",
+          "description": "How this subnet's cross-subnet (east-west) traffic is ROUTED out of its\nL2VNI, per the first-hop router of its carrier hosts (`Engine::\nfirst_hop_router` on the lowest-id carrier): `\"switch\"` (a distributed\nanycast L3 leaf routes LOCALLY, surviving an edge-gateway death),\n`\"gateway\"` (CENTRALIZED: a pure-L2 fabric hairpins up to it, so a non-HA\ngateway is the SPOF), or `\"\"` (no live L3 router on the path, so traffic is\nPARTITIONED, or a logical-only subnet with no carrier hosts yet). Lets the\nlens flag the pure-L2 SPOF before the `InterSubnetPartition` incident.",
           "type": "string"
         },
         "service": {
@@ -7678,7 +7682,7 @@
       "type": "object"
     },
     "SwitchTopoRole": {
-      "description": "Topology-derived classification for a switch's position in the fabric.\nDistinct from the catalog SKU's `sim_core::switch::SwitchRole`, which\ndescribes the product class. This one comes from actual wiring at\nsnapshot time:\n\n- `Edge`, switch with at least one host-NIC cable. The leaf layer.\n- `Core`, no hosts, but cabled to a gateway / patch panel. The\n  border-handoff switch.\n- `Spine`, no hosts, no gateway; cabled only switch-to-switch.\n  Intra-fabric backbone.\n- `Agg`, fallback / intermediate (no hosts, no gateway, no peers).\n\nSerialised as snake_case so the GDScript renderer reads\n`\"edge\"`/`\"core\"`/`\"spine\"`/`\"agg\"` directly.",
+      "description": "Topology-derived classification for a switch's position in the fabric,\ndistinct from the catalog SKU's `sim_core::switch::SwitchRole` (product\nclass): this comes from actual wiring at snapshot time. `Edge`: at least one\nhost-NIC cable (leaf). `Core`: no hosts, cabled to a gateway / patch panel\n(border handoff). `Spine`: no hosts, no gateway, switch-to-switch only\n(backbone). `Agg`: fallback (no hosts, gateway or peers). Serialised as\nsnake_case so GDScript reads `\"edge\"`/`\"core\"`/`\"spine\"`/`\"agg\"` directly.",
       "enum": [
         "edge",
         "core",
@@ -7715,7 +7719,7 @@
           "type": "integer"
         },
         "egress_gbps": {
-          "description": "Smoothed directional egress in Gbps, **NORTHBOUND ONLY**: what this\nswitch sends toward its uplinks. Pairs with `ingress_gbps`.\n\n**This is not \"what the switch transmitted\" and must not be shown as\nif it were; use `total_egress_gbps` for that.** Two deliberate facts make them\ndiffer. It is OFFERED load and uncapped, where a port counter is\nclamped to what the wire negotiated (`sim_core::port::clamp_to_ceiling`),\nso a saturated switch reads higher here than its ports can sum to. And\neast-west is kept out of it by the plane decision in\n`traffic::east_west`, because `Switch::saturated`, the edge `dio`\naggregation and the uplink waterfall all read it as a northbound trunk\nmeter; a leaf whose server-to-server chatter never heads north would\notherwise report trunk saturation and inflate the WAN line.",
+          "description": "Smoothed directional egress in Gbps, **NORTHBOUND ONLY**: what this\nswitch sends toward its uplinks. Pairs with `ingress_gbps`.\n\n**Not \"what the switch transmitted\"; use `total_egress_gbps` for that.**\nIt is OFFERED load and uncapped (a port counter is clamped to the\nnegotiated wire, `sim_core::port::clamp_to_ceiling`), so a saturated\nswitch reads higher than its ports sum to. East-west is kept out by the\nplane decision in `traffic::east_west`, because `Switch::saturated`, the\nedge `dio` aggregation and the uplink waterfall read it as a northbound\ntrunk meter; server-to-server chatter would otherwise report trunk\nsaturation and inflate the WAN line.",
           "format": "double",
           "type": "number"
         },
@@ -7758,7 +7762,7 @@
           "type": "string"
         },
         "keepalive_port_index": {
-          "description": "`PortView::index` of this switch's MLAG keepalive jack, when it has one.\n\nON THE VIEW BECAUSE THE ONLY OTHER SOURCE IS THE PORT ARRAY, WHICH IS\nSCOPABLE. `cable_renderer._refresh_keepalive_index` learns the jack\nby walking EVERY switch's ports fleet-wide looking for `label == \"PAIR\"`\n(\"this renderer stores no snapshot\"), and `multimesh_hardware._write_conn`\nreads the same label to seat the connector. The keepalive is minted ABOVE\nthe data + power ports, so its numeric index moves with a model's PSU\ncount and no `Port_<N>` anchor can track it, a missing entry does not\ndegrade, it lands the peer-link cable on the wrong hole. Structural: it\nmoves only when a switch is bought, sold or re-SKU'd.\n\n`None` = no keepalive jack. 0 is a REAL index, so this cannot be a\nsentinel int.",
+          "description": "`PortView::index` of this switch's MLAG keepalive jack, when it has one.\n\nON THE VIEW BECAUSE THE ONLY OTHER SOURCE IS THE SCOPABLE PORT ARRAY.\n`cable_renderer._refresh_keepalive_index` walks EVERY switch's ports for\n`label == \"PAIR\"` and `multimesh_hardware._write_conn` reads the same label\nto seat the connector. The keepalive is minted ABOVE the data + power\nports, so its index moves with a model's PSU count and no `Port_<N>`\nanchor tracks it; a missing entry lands the peer-link cable on the wrong\nhole. Structural: moves only when a switch is bought, sold or re-SKU'd.\n`None` = no keepalive jack; 0 is a REAL index, so this is not a sentinel.",
           "format": "int32",
           "minimum": 0,
           "type": [
@@ -8009,7 +8013,7 @@
       "type": "object"
     },
     "ThreatMitigationView": {
-      "description": "One class of threat **this specific box** sees, the per-device\n(positional) view, from the engine cascade. Distinct from the fleet-wide\n`ThreatClassView`: `reaching` is what arrived at THIS box after upstream\ndefenders, not the fleet total, and `residual` is what this box passes on.\n\nOne row per class the box is IN THE PATH OF, defended or not. Rows are NOT\nfiltered on `capacity > 0`: a box that forwards a class it cannot (or\ncurrently does not) defend still reports `reaching: N, mitigated: 0,\ncapacity: 0`. That is precisely the readout the player needs when they\nswitch a firewall off or run a class nothing on-prem defends, the old\nfilter blanked the console at the one moment exposure mattered. Use\n`defense_capable` to tell the two zero-capacity cases apart.\n\nShared by `ApplianceView::threats` AND `GatewayView::threats`, both\nsecurity consoles render the SAME per-class mitigation row off this type,\nso the gateway and appliance present threat detection/mitigation\nidentically.",
+      "description": "One class of threat **this specific box** sees (the per-device, positional\nview from the engine cascade), distinct from the fleet-wide\n`ThreatClassView`: `reaching` is what arrived at THIS box after upstream\ndefenders, `residual` what it passes on. One row per class the box is IN THE\nPATH OF, defended or not, NOT filtered on `capacity > 0`: a box forwarding a\nclass it cannot (or currently does not) defend reports `reaching: N,\nmitigated: 0, capacity: 0`, the readout the player needs when they switch a\nfirewall off. `defense_capable` tells the two zero-capacity cases apart.\nShared by `ApplianceView::threats` AND `GatewayView::threats`, so both\nconsoles render the SAME per-class row.",
       "properties": {
         "capacity": {
           "description": "This box's own LIVE capacity for the class. `0` means nothing is being\nstopped here right now, whatever the reason.",
@@ -8074,7 +8078,7 @@
           "type": "integer"
         },
         "appliance_fabric_drop_p": {
-          "description": "In-path appliance forwarding-drop probability from the LAST appliance\nfabric pass: the worst (max) excess-over-effective-capacity fraction\nacross every saturated IN-PATH inspector that actually forwards,\nclamped to `saturation_drop_cap`. 0 when none saturated. Mirrors\n`Engine::traffic.appliance_fabric_drop_p`.",
+          "description": "The worst in-path appliance forwarding-drop probability from the LAST\nappliance fabric pass: the largest excess-over-effective-capacity\nfraction of any saturated IN-PATH inspector that actually forwards,\nclamped to `saturation_drop_cap`. 0 when none saturated. A display\nfigure, not a facility-wide charge: each request pays only the drop of\nan appliance its own route crosses, so a tenant routed around every\nsaturated box loses nothing to it. Mirrors\n`Engine::traffic.appliance_fabric_drop_p`.",
           "format": "double",
           "type": "number"
         },
@@ -8189,6 +8193,12 @@
         },
         "online_host_count": {
           "description": "Hosts the engine calls serviceable right now: powered, up, AND\nreachable through a live network chain to a carrier line\n(`Engine::host_is_serviceable`, the same predicate `HostView::online`\nmirrors per row). World scope, every session, every tick.\n\nThe HUD's \"N hosts online\" line reads this rather than folding over\nevery host row. The engine holds the reachable set memoised on\n`topology_version`, so this is a lookup per host in Rust and nothing on\nthe client.",
+          "format": "int32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "power_draw_w": {
+          "description": "Load-following facility power draw in watts, wall-shelf gear included:\n`Engine::facility_power_draw_w`, the figure the power bill charges and\nthe Power Trace plots. The sum of `RackView::power_draw_w` is the\nracked share of it, not the facility total.",
           "format": "int32",
           "minimum": 0,
           "type": "integer"
@@ -8526,6 +8536,6 @@
     }
   },
   "generation": "v1alpha1",
-  "minor": 11,
+  "minor": 12,
   "root": "ModSnapshot"
 }

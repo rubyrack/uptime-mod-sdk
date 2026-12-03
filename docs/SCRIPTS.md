@@ -16,7 +16,7 @@ A script mod sets `kind` to `["script"]` and adds a `script` block. A mod may be
   "id": "com.example.my-mod",
   "version": "1.0.0",
   "api_version": "v1alpha1",
-  "api_minor": 11,
+  "api_minor": 12,
   "game_version": ">=0.1.0, <0.3.0",
   "kind": ["script"],
   "script": { "runtime": "lua", "entry": "logic/main.lua" },
@@ -34,7 +34,7 @@ A script mod sets `kind` to `["script"]` and adds a `script` block. A mod may be
 - `state_schema` is a number that versions the mod's saved state. The game migrates a saved state of another schema before the mod sees it. A mod that changes its state shape sets a new number and handles the old one in `migrate`.
 - A script mod with no `commands` does not affect gameplay. `affects_gameplay` must then be `false`, unless the same mod also carries `hardware`, `scenarios`, `customers`, `services` or `events` content.
 
-Set `api_minor` to the minor of the SDK you built against. The Rust SDK exports it as `uptime_mod::snapshot::API_MINOR`, currently `<!-- mod:minor -->11<!-- /mod:minor -->`. The Lua types come from the same ledgers. A mod built against an older minor keeps loading unless a later minor broke a section its `reads` names or a command it can send. A command break applies to every script mod, so the game refuses every script mod built against a minor before it. [Reference](REFERENCE.md) lists the breaks.
+Set `api_minor` to the minor of the SDK you built against. The Rust SDK exports it as `uptime_mod::snapshot::API_MINOR`, currently `<!-- mod:minor -->12<!-- /mod:minor -->`. The Lua types come from the same ledgers. A mod built against an older minor keeps loading unless a later minor broke a section its `reads` names or a command it can send. A command break applies to every script mod, so the game refuses every script mod built against a minor before it. [Reference](REFERENCE.md) lists the breaks.
 
 ## The quantum
 
@@ -170,7 +170,7 @@ These limits hold for every script mod. Fuel is the deciding limit for time. It 
 | Bytes kept of one log message | 512 |
 | Lines in a mod's log ring | 256 |
 
-A wall-clock backstop also guards each call. It is set far past the fuel limit and never under one second. It exists for a failure of the metering and fuel decides first, even on a loaded machine. If it ever fires, the mod is disabled and the run is not replayable.
+A wall-clock backstop also guards each call. It is set far past the fuel limit and never under one second. It exists for a failure of the metering and fuel decides first, even on a loaded machine. If it ever fires, the mod is disabled and the run is not replayable. If the mod worker stops answering for twice its backstop plus one second (the backstop of a step handed the snapshot the worker is encoding for it, so a large world does not shorten it), every script mod is off for the rest of the session, and the save does not keep them off.
 
 ## Faults, strikes and rebuilds
 
